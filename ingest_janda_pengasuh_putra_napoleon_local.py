@@ -1,0 +1,534 @@
+# -*- coding: utf-8 -*-
+"""
+LOCAL INGESTION: Janda Pengasuh Putra Napoleon
+Provider  : DramaWave v2
+Upstream  : agnLoLd2En
+Slug      : janda-pengasuh-putra-napoleon
+Episodes  : 45
+"""
+import requests
+import boto3
+import sys
+import time
+import os
+import re
+import subprocess
+import urllib3
+import urllib.parse
+from botocore.config import Config
+
+urllib3.disable_warnings()
+
+# ===== CONFIG =====
+API_BASE   = 'http://141.11.160.187:3000'
+ADMIN_KEY  = '00ca04e3e2702be565d7bf44e783255247708289bce9b2fb6187a2e117f87fd14'
+ADMIN_HDR  = {'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json'}
+
+R2_ENDPOINT = 'https://a142d3b29a5d64943cb251157e25eaf3.r2.cloudflarestorage.com'
+R2_KEY_ID   = '07c99c897986ea52703c1285308d5e2c'
+R2_SECRET   = '44788d376ffb216e1e73784b6fe1ff1423607928898a87c50819b52cdfc12e44'
+R2_BUCKET   = 'shortlovers'
+R2_PUBLIC   = 'https://stream.shortlovers.id'
+
+UPSTREAM_ID = 'agnLoLd2En'
+SLUG        = 'janda-pengasuh-putra-napoleon'
+GENRES      = ['Drama', 'Romantis']
+TEMP_DIR    = 'd:/kingshortid/temp_dramawavev2_queue'
+
+HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Referer': 'https://vidrama.asia/',
+}
+
+os.makedirs(TEMP_DIR, exist_ok=True)
+
+
+# ===== HELPERS =====
+
+def get_r2():
+    return boto3.client(
+        's3', endpoint_url=R2_ENDPOINT,
+        aws_access_key_id=R2_KEY_ID, aws_secret_access_key=R2_SECRET,
+        config=Config(signature_version='s3v4'), region_name='auto'
+    )
+
+
+def log(msg):
+    print(f"[{time.strftime('%H:%M:%S')}] [{SLUG}] {msg}", flush=True)
+
+
+def decode_proxy_url(url):
+    """Extract real URL from /api/video-proxy-dramawavev2?url=<encoded>"""
+    if '?url=' in url:
+        parsed = urllib.parse.urlparse(url)
+        qs = urllib.parse.parse_qs(parsed.query)
+        if 'url' in qs:
+            return qs['url'][0]
+    return url
+
+
+def srt_to_vtt(raw_bytes):
+    """Convert SRT bytes to VTT string (handle already-VTT files too)."""
+    try:
+        text = raw_bytes.decode('utf-8', errors='ignore')
+        if text.strip().startswith('WEBVTT'):
+            return text
+        # SRT → VTT: ganti koma jadi titik pada timestamp
+        text = re.sub(r'(\d{2}:\d{2}:\d{2}),(\d{3})', r'\1.\2', text)
+        return 'WEBVTT\n\n' + text.strip() + '\n'
+    except Exception as e:
+        log(f"  ERROR srt_to_vtt: {e}")
+        return None
+
+
+# ===== FETCH =====
+
+def fetch_drama_details():
+    url = f'https://vidrama.asia/api/dramawavev2?action=detail&id={UPSTREAM_ID}&lang=in'
+    for attempt in range(1, 4):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=30, verify=False)
+            if r.ok:
+                res = r.json()
+                if res.get('success'):
+                    return res.get('data', {})
+        except Exception as e:
+            log(f"  Detail fetch error (attempt {attempt}): {e}")
+        time.sleep(3)
+    return None
+
+
+def fetch_stream_info(chapter_id, ep_no):
+    url = f'https://vidrama.asia/api/dramawavev2?action=stream&id={UPSTREAM_ID}&chapterId={chapter_id}&episode={ep_no}'
+    for attempt in range(1, 4):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=30, verify=False)
+            if r.ok:
+                res = r.json()
+                if res.get('success'):
+                    data = res.get('data', {})
+                    # Decode proxy URLs
+                    video_url = decode_proxy_url(data.get('videoUrl', ''))
+                    subs = []
+                    for sub in data.get('subtitles', []):
+                        sub['url'] = decode_proxy_url(sub.get('url', ''))
+                        subs.append(sub)
+                    return video_url, subs
+        except Exception as e:
+            log(f"  Stream fetch error ep{ep_no} (attempt {attempt}): {e}")
+        time.sleep(3)
+    return None, []
+
+
+# ===== R2 =====
+
+def upload_cover(r2, cover_url):
+    """Download cover, konversi ke JPEG murni via ffmpeg, upload ke R2."""
+    r2_key = f'dramas/covers/{SLUG}_cover_hq.jpg'
+
+    # Cek sudah ada di R2
+    try:
+        r2.head_object(Bucket=R2_BUCKET, Key=r2_key)
+        log(f"  Cover already in R2: {r2_key}")
+        return f'{R2_PUBLIC}/{r2_key}'
+    except Exception:
+        pass
+
+    raw_path = os.path.join(TEMP_DIR, f'raw_cover_{SLUG}.tmp')
+    jpg_path = os.path.join(TEMP_DIR, f'cover_{SLUG}_hq.jpg')
+
+    try:
+        r = requests.get(cover_url, headers={'User-Agent': HEADERS['User-Agent']}, timeout=30, verify=False)
+        if not r.ok:
+            log(f"  ERROR: Cover download failed (HTTP {r.status_code})")
+            return cover_url
+        with open(raw_path, 'wb') as f:
+            f.write(r.content)
+        log(f"  Cover raw: {len(r.content)} bytes")
+
+        # ffmpeg: konversi ke JPEG murni (handle HEIC/WebP)
+        res = subprocess.run(
+            ['ffmpeg', '-y', '-i', raw_path, '-update', '1', '-q:v', '2', jpg_path],
+            capture_output=True
+        )
+        if res.returncode != 0 or not os.path.exists(jpg_path):
+            log(f"  WARNING: ffmpeg cover convert failed, uploading raw bytes")
+            jpg_path = raw_path
+
+        with open(jpg_path, 'rb') as f:
+            r2.upload_fileobj(
+                f, R2_BUCKET, r2_key,
+                ExtraArgs={'ContentType': 'image/jpeg', 'CacheControl': 'public, max-age=31536000'}
+            )
+        log(f"  Cover uploaded: {R2_PUBLIC}/{r2_key}")
+        return f'{R2_PUBLIC}/{r2_key}'
+
+    except Exception as e:
+        log(f"  ERROR cover upload: {e}")
+        return cover_url
+    finally:
+        for p in [raw_path, jpg_path]:
+            if p and os.path.exists(p):
+                try: os.remove(p)
+                except: pass
+
+
+def upload_to_r2(r2, local_path, r2_key, content_type='video/mp4'):
+    try:
+        size_mb = os.path.getsize(local_path) / (1024 * 1024)
+        with open(local_path, 'rb') as f:
+            r2.upload_fileobj(
+                f, R2_BUCKET, r2_key,
+                ExtraArgs={'ContentType': content_type, 'CacheControl': 'public, max-age=31536000'}
+            )
+        log(f"  Uploaded {os.path.basename(r2_key)} ({size_mb:.1f} MB)")
+        return f'{R2_PUBLIC}/{r2_key}'
+    except Exception as e:
+        log(f"  ERROR upload {r2_key}: {e}")
+        return None
+
+
+# ===== DB =====
+
+def get_or_register_drama(r2, metadata):
+    title = metadata.get('title') or 'Janda Pengasuh Putra Napoleon'
+    total_eps = metadata.get('chapterCount', 45)
+
+    # Cek sudah ada di DB
+    try:
+        r = requests.get(f'{API_BASE}/api/dramas?limit=1000', timeout=15)
+        if r.ok:
+            data = r.json()
+            dramas = data if isinstance(data, list) else data.get('dramas', [])
+            for d in dramas:
+                if d.get('title', '').lower().strip() == title.lower().strip():
+                    log(f"  Drama already in DB: {d['id']}")
+                    return d['id']
+    except Exception as e:
+        log(f"  WARNING: DB check failed: {e}")
+
+    # Upload cover
+    cover_r2 = upload_cover(r2, metadata.get('cover') or metadata.get('image') or '')
+
+    # Register drama
+    payload = {
+        'title': title,
+        'description': metadata.get('introduction') or metadata.get('description') or '',
+        'cover': cover_r2,
+        'genres': GENRES,
+        'totalEpisodes': total_eps,
+        'status': 'completed',
+        'country': 'China',
+        'language': 'Indonesia',
+        'isActive': True,
+        'isVip': False,
+    }
+    try:
+        r = requests.post(f'{API_BASE}/api/admin/dramas', headers=ADMIN_HDR, json=payload, timeout=30)
+        if r.ok:
+            resp = r.json()
+            drama_id = resp.get('id') or resp.get('drama', {}).get('id')
+            log(f"  Drama registered! DB ID: {drama_id}")
+            return drama_id
+        else:
+            log(f"  ERROR: Drama register failed {r.status_code}: {r.text[:200]}")
+    except Exception as e:
+        log(f"  ERROR: Drama register exception: {e}")
+    return None
+
+
+def get_done_episodes(drama_id):
+    done = {}
+    try:
+        r = requests.get(f'{API_BASE}/api/dramas/{drama_id}/episodes', timeout=15)
+        if r.ok:
+            for ep in r.json():
+                done[int(ep.get('episodeNumber', 0))] = ep.get('id')
+    except Exception as e:
+        log(f"  WARNING: fetch done eps failed: {e}")
+    return done
+
+
+def register_episode(drama_id, ep_no, url_720, url_540, duration):
+    payload = {
+        'episodeNumber': ep_no,
+        'title': f'Episode {ep_no}',
+        'videoUrl': url_720 or '',
+        'videoUrl540p': url_540 or '',
+        'isVip': False,
+        'coinPrice': 0,
+        'isActive': True,
+        'duration': duration,
+    }
+    for attempt in range(1, 4):
+        try:
+            r = requests.post(
+                f'{API_BASE}/api/admin/dramas/{drama_id}/episodes',
+                headers=ADMIN_HDR, json=payload, timeout=20
+            )
+            if r.ok:
+                return r.json().get('id')
+            log(f"  WARNING: Ep {ep_no} register attempt {attempt}: {r.status_code} {r.text[:150]}")
+        except Exception as e:
+            log(f"  WARNING: Ep {ep_no} register exception attempt {attempt}: {e}")
+        time.sleep(2)
+    return None
+
+
+def register_subtitle(ep_db_id, r2_url):
+    payload = {
+        'language': 'id',
+        'label': 'Indonesian',
+        'url': r2_url,
+        'isDefault': True
+    }
+    try:
+        r = requests.post(
+            f'{API_BASE}/api/episodes/{ep_db_id}/subtitles',
+            headers=ADMIN_HDR, json=payload, timeout=15
+        )
+        if r.ok:
+            log(f"    Subtitle registered (ep DB ID: {ep_db_id})")
+        else:
+            log(f"    WARNING: Subtitle register failed {r.status_code}: {r.text[:150]}")
+    except Exception as e:
+        log(f"    WARNING: Subtitle register exception: {e}")
+
+
+# ===== TRANSCODE =====
+
+def get_duration(path):
+    try:
+        out = subprocess.check_output(
+            ['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+             '-of', 'default=noprint_wrappers=1:nokey=1', path],
+            stderr=subprocess.DEVNULL
+        ).decode().strip()
+        return int(round(float(out)))
+    except:
+        return 0
+
+
+def download_and_transcode(m3u8_url, ep_no):
+    src  = os.path.join(TEMP_DIR, f'source_ep{ep_no:03d}.mp4')
+    f720 = os.path.join(TEMP_DIR, f'ep{ep_no:03d}_720p.mp4')
+    f540 = os.path.join(TEMP_DIR, f'ep{ep_no:03d}_540p.mp4')
+    for p in [src, f720, f540]:
+        if os.path.exists(p): os.remove(p)
+
+    # Download HLS → MP4
+    success = False
+    for attempt in range(1, 4):
+        res = subprocess.run(
+            ['ffmpeg', '-y', '-i', m3u8_url, '-c', 'copy', '-loglevel', 'warning', src],
+            capture_output=True, text=True, errors='ignore', timeout=360
+        )
+        if res.returncode == 0 and os.path.exists(src) and os.path.getsize(src) > 1024 * 1024:
+            success = True
+            break
+        log(f"  DL attempt {attempt} failed: {res.stderr.strip()[-150:]}")
+        time.sleep(3)
+    if not success:
+        return None, None
+
+    # 720p
+    ok720 = False
+    for attempt in range(1, 4):
+        res = subprocess.run([
+            'ffmpeg', '-y', '-i', src,
+            '-vf', 'scale=720:-2',
+            '-c:v', 'libx264', '-crf', '23', '-preset', 'fast',
+            '-fps_mode', 'cfr', '-af', 'aresample=async=1',
+            '-maxrate', '1500k', '-bufsize', '3000k',
+            '-c:a', 'aac', '-b:a', '128k',
+            '-movflags', '+faststart',
+            '-loglevel', 'warning', f720
+        ], capture_output=True, text=True, errors='ignore', timeout=240)
+        if res.returncode == 0 and os.path.exists(f720) and os.path.getsize(f720) > 1024 * 1024:
+            ok720 = True
+            break
+        log(f"  720p attempt {attempt} failed: {res.stderr.strip()[-150:]}")
+        time.sleep(3)
+
+    if not ok720:
+        if os.path.exists(src): os.remove(src)
+        return None, None
+
+    # 540p (dari source, bukan dari 720p — lebih cepat)
+    ok540 = False
+    for attempt in range(1, 4):
+        res = subprocess.run([
+            'ffmpeg', '-y', '-i', src,
+            '-vf', 'scale=540:-2',
+            '-c:v', 'libx264', '-crf', '26', '-preset', 'fast',
+            '-fps_mode', 'cfr', '-af', 'aresample=async=1',
+            '-maxrate', '1000k', '-bufsize', '2000k',
+            '-c:a', 'aac', '-b:a', '96k',
+            '-movflags', '+faststart',
+            '-loglevel', 'warning', f540
+        ], capture_output=True, text=True, errors='ignore', timeout=240)
+        if res.returncode == 0 and os.path.exists(f540) and os.path.getsize(f540) > 500 * 1024:
+            ok540 = True
+            break
+        log(f"  540p attempt {attempt} failed: {res.stderr.strip()[-150:]}")
+        time.sleep(3)
+
+    if os.path.exists(src): os.remove(src)
+    return f720, (f540 if ok540 else None)
+
+
+# ===== MAIN =====
+
+def main():
+    log('=' * 60)
+    log(f'STARTING LOCAL INGESTION: {SLUG}')
+    log(f'Upstream ID: {UPSTREAM_ID} | Episodes: 45')
+    log('=' * 60)
+
+    r2 = get_r2()
+
+    # 1. Fetch metadata
+    log('Fetching drama metadata...')
+    metadata = fetch_drama_details()
+    if not metadata:
+        log('ERROR: Failed to fetch drama details. Aborting.')
+        return
+
+    ep_list = metadata.get('list', [])
+    log(f"Title   : {metadata.get('title')}")
+    log(f"Episodes: {len(ep_list)} (chapterCount={metadata.get('chapterCount')})")
+
+    # 2. Get or register drama in DB
+    drama_id = get_or_register_drama(r2, metadata)
+    if not drama_id:
+        log('ERROR: Could not register drama. Aborting.')
+        return
+
+    # 3. Check done episodes
+    done_eps = get_done_episodes(drama_id)
+    log(f'Already done in DB: {len(done_eps)} episodes')
+
+    success_count = 0
+    fail_count = 0
+
+    # 4. Process episodes
+    for ep_item in ep_list:
+        chapter_id = ep_item.get('chapterId')
+        ep_no      = ep_item.get('episodeNo')
+
+        if not chapter_id or not ep_no:
+            continue
+
+        print()
+        log(f'--- Episode {ep_no}/{len(ep_list)} (chapterId: {chapter_id}) ---')
+
+        # Fetch stream
+        m3u8_url, subs_list = fetch_stream_info(chapter_id, ep_no)
+        if not m3u8_url:
+            log(f'  ERROR: No stream URL for ep {ep_no}. Skipping.')
+            fail_count += 1
+            continue
+
+        # Skip jika sudah terdaftar, tapi tetap proses subtitle kalau belum
+        if ep_no in done_eps:
+            log(f'  Already in DB (ID: {done_eps[ep_no]}). Skipping video.')
+            success_count += 1
+            continue
+
+        # Cek apakah video sudah ada di R2
+        r2_key_720 = f'dramas/netshort/{SLUG}/ep{ep_no:03d}.mp4'
+        r2_key_540 = f'dramas/netshort/{SLUG}/ep{ep_no:03d}_540p.mp4'
+        url_720 = None
+        url_540 = None
+
+        try:
+            r2.head_object(Bucket=R2_BUCKET, Key=r2_key_720)
+            url_720 = f'{R2_PUBLIC}/{r2_key_720}'
+            log(f'  720p already in R2.')
+        except Exception:
+            pass
+
+        try:
+            r2.head_object(Bucket=R2_BUCKET, Key=r2_key_540)
+            url_540 = f'{R2_PUBLIC}/{r2_key_540}'
+        except Exception:
+            pass
+
+        # Download & transcode kalau belum ada di R2
+        if not url_720:
+            log(f'  Downloading & transcoding ep {ep_no}...')
+            local_720, local_540 = download_and_transcode(m3u8_url, ep_no)
+            if not local_720:
+                log(f'  ERROR: Download/transcode failed. Skipping.')
+                fail_count += 1
+                continue
+
+            duration = get_duration(local_720)
+            log(f'  Duration: {duration}s')
+
+            url_720 = upload_to_r2(r2, local_720, r2_key_720)
+            if local_720 and os.path.exists(local_720): os.remove(local_720)
+
+            if not url_720:
+                log(f'  ERROR: Upload 720p failed. Skipping.')
+                if local_540 and os.path.exists(local_540): os.remove(local_540)
+                fail_count += 1
+                continue
+
+            if local_540:
+                url_540 = upload_to_r2(r2, local_540, r2_key_540)
+                if local_540 and os.path.exists(local_540): os.remove(local_540)
+        else:
+            duration = 0  # Sudah ada di R2, skip ffprobe
+
+        # Proses subtitle Indonesian
+        sub_r2_url = None
+        for sub in subs_list:
+            lang  = sub.get('language', '')
+            label = sub.get('label', '')
+            if lang == 'id-ID' or label.lower() in ('indonesian', 'indonesia'):
+                raw_sub_url = sub.get('url', '')
+                if not raw_sub_url:
+                    continue
+                log(f'  Downloading Indonesian subtitle...')
+                try:
+                    rs = requests.get(raw_sub_url, headers=HEADERS, timeout=20, verify=False)
+                    if rs.ok and len(rs.content) > 10:
+                        vtt_text = srt_to_vtt(rs.content)
+                        if vtt_text:
+                            r2_key_sub = f'dramas/netshort/{SLUG}/ep{ep_no:03d}_id.vtt'
+                            r2.put_object(
+                                Bucket=R2_BUCKET, Key=r2_key_sub,
+                                Body=vtt_text.encode('utf-8'), ContentType='text/vtt'
+                            )
+                            sub_r2_url = f'{R2_PUBLIC}/{r2_key_sub}'
+                            log(f'  Subtitle uploaded: {r2_key_sub}')
+                    else:
+                        log(f'  WARNING: Subtitle download failed (HTTP {rs.status_code})')
+                except Exception as e:
+                    log(f'  WARNING: Subtitle error: {e}')
+                break
+
+        # Register episode ke DB
+        ep_db_id = register_episode(drama_id, ep_no, url_720, url_540, duration)
+        if ep_db_id:
+            log(f'  Episode registered! DB ID: {ep_db_id}')
+            # Register subtitle ke tabel subtitles
+            if sub_r2_url:
+                register_subtitle(ep_db_id, sub_r2_url)
+            success_count += 1
+            done_eps[ep_no] = ep_db_id
+        else:
+            log(f'  ERROR: Episode DB registration failed.')
+            fail_count += 1
+
+    print()
+    log('=' * 60)
+    log(f'INGESTION COMPLETE!')
+    log(f'Success : {success_count}/{len(ep_list)}')
+    log(f'Failed  : {fail_count}/{len(ep_list)}')
+    log('=' * 60)
+
+
+if __name__ == '__main__':
+    main()
