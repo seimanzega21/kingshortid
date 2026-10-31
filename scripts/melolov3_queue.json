@@ -1061,14 +1061,14 @@
     "title": "Bos Baik, Kita Sejahtera",
     "slug": "bos-baik-kita-sejahtera",
     "totalEpisodes": 171,
-    "status": "processing"
+    "status": "failed"
   },
   {
     "id": "7698017510523685941",
     "title": "Kembalinya Tuan Muda 1",
     "slug": "kembalinya-tuan-muda-1",
     "totalEpisodes": 119,
-    "status": "pending"
+    "status": "processing"
   },
   {
     "id": "7701701961459960837",
