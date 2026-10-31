@@ -199,7 +199,9 @@ def encode_720_and_540(inp, out_720, out_540):
     ]
     return subprocess.run(cmd_540, timeout=600).returncode == 0
 
-def scrape_single_drama(r2, movie_id, is_test_run=False):
+def scrape_single_drama(r2, movie_id, is_test_run=False, save_local=None):
+    if save_local is None:
+        save_local = os.getenv('SAVE_LOCAL', 'false').lower() in ('1', 'true', 'yes')
     # 1. Fetch details from API with retry
     url = f"https://vidrama.asia/api/melolov3/multi-video?id={movie_id}&lang=id"
     print(f"Fetching details from API: {url}")
@@ -242,9 +244,12 @@ def scrape_single_drama(r2, movie_id, is_test_run=False):
     
     slug = slugify(title)
     prefix = f"melolov3/{slug}"
-    
-    local_save_dir = Path("D:/Video Drama/Facebook") / title.replace(":", " ").replace("/", " ")
-    local_save_dir.mkdir(parents=True, exist_ok=True)
+
+    if save_local:
+        local_save_dir = Path("D:/Video Drama/Facebook") / title.replace(":", " ").replace("/", " ")
+        local_save_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        local_save_dir = None
     
     print(f"\nProcessing drama: '{title}' (ID: {movie_id}, Slug: {slug})")
     
@@ -313,20 +318,22 @@ def scrape_single_drama(r2, movie_id, is_test_run=False):
                         if subprocess.run(cmd).returncode == 0:
                             r2_upload(r2, p_webp, cover_key, 'image/webp')
                             print("  -> [R2] Cover uploaded successfully (HD WebP 720px)")
-                            try:
-                                shutil.copy2(p_webp, local_save_dir / "cover.webp")
-                                print(f"  -> [Local] Saved cover to {local_save_dir / 'cover.webp'}")
-                            except Exception as e:
-                                print(f"  -> [WARN] Failed saving local cover: {e}")
+                            if save_local and local_save_dir:
+                                try:
+                                    shutil.copy2(p_webp, local_save_dir / "cover.webp")
+                                    print(f"  -> [Local] Saved cover to {local_save_dir / 'cover.webp'}")
+                                except Exception as e:
+                                    print(f"  -> [WARN] Failed saving local cover: {e}")
                             p_webp.unlink()
                         else:
                             # Fallback direct upload if webp conversion fails
                             r2_upload(r2, p, cover_key, 'image/jpeg')
                             print("  -> [R2] Cover uploaded successfully (fallback raw)")
-                            try:
-                                shutil.copy2(p, local_save_dir / "cover.jpg")
-                            except:
-                                pass
+                            if save_local and local_save_dir:
+                                try:
+                                    shutil.copy2(p, local_save_dir / "cover.jpg")
+                                except:
+                                    pass
                         p.unlink()
                 except Exception as e:
                     print(f"  -> [WARN] Failed to upload cover to R2: {e}")
@@ -373,18 +380,19 @@ def scrape_single_drama(r2, movie_id, is_test_run=False):
                     
                 api_upsert_episode(db_id, ep_no, u720, u540, sub_url)
                 
-                # Cek apakah file 720p sudah ada di lokal, jika belum, download dari R2
-                local_file = local_save_dir / f"ep{ep_no:03d}.mp4"
-                if not local_file.exists():
-                    try:
-                        print(f" [INFO] Mengunduh ulang ep{ep_no:03d} dari R2 ke lokal...", end="", flush=True)
-                        r_dl = requests.get(u720, stream=True, timeout=60)
-                        if r_dl.ok:
-                            with open(local_file, 'wb') as f:
-                                for chunk in r_dl.iter_content(chunk_size=1024*1024):
-                                    if chunk: f.write(chunk)
-                    except Exception as e:
-                        print(f" [WARN] Gagal download ke lokal: {e}", end="")
+                # Cek apakah file 720p sudah ada di lokal, jika belum, download dari R2 (hanya jika save_local aktif)
+                if save_local and local_save_dir:
+                    local_file = local_save_dir / f"ep{ep_no:03d}.mp4"
+                    if not local_file.exists():
+                        try:
+                            print(f" [INFO] Mengunduh ulang ep{ep_no:03d} dari R2 ke lokal...", end="", flush=True)
+                            r_dl = requests.get(u720, stream=True, timeout=60)
+                            if r_dl.ok:
+                                with open(local_file, 'wb') as f:
+                                    for chunk in r_dl.iter_content(chunk_size=1024*1024):
+                                        if chunk: f.write(chunk)
+                        except Exception as e:
+                            print(f" [WARN] Gagal download ke lokal: {e}", end="")
                         
                 print(" LINKED")
                 success_count += 1
@@ -483,10 +491,11 @@ def scrape_single_drama(r2, movie_id, is_test_run=False):
                     u540 = r2_upload(r2, o540_path, k540)
                     api_upsert_episode(db_id, ep_no, u720, u540, final_sub_r2)
                     
-                    try:
-                        shutil.copy2(o720_path, local_save_dir / f"ep{ep_no:03d}.mp4")
-                    except Exception as e:
-                        print(f" [WARN] Gagal simpan lokal: {e}", end="")
+                    if save_local and local_save_dir:
+                        try:
+                            shutil.copy2(o720_path, local_save_dir / f"ep{ep_no:03d}.mp4")
+                        except Exception as e:
+                            print(f" [WARN] Gagal simpan lokal: {e}", end="")
                         
                     print("SUCCESS")
                     success_count += 1

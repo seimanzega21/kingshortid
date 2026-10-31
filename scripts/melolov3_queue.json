@@ -1048,5 +1048,40 @@
     "slug": "tak-patuh-ia-kuasai-laut-dan-bawa-keluarga-panen",
     "totalEpisodes": 80,
     "status": "done"
+  },
+  {
+    "id": "7701611100843838469",
+    "title": "Pengawal Tangguh Nona Bos 1",
+    "slug": "pengawal-tangguh-nona-bos-1",
+    "totalEpisodes": 100,
+    "status": "processing"
+  },
+  {
+    "id": "7700062209921076229",
+    "title": "Bos Baik, Kita Sejahtera",
+    "slug": "bos-baik-kita-sejahtera",
+    "totalEpisodes": 171,
+    "status": "pending"
+  },
+  {
+    "id": "7698017510523685941",
+    "title": "Kembalinya Tuan Muda 1",
+    "slug": "kembalinya-tuan-muda-1",
+    "totalEpisodes": 119,
+    "status": "pending"
+  },
+  {
+    "id": "7701701961459960837",
+    "title": "Sistem Sakti Prajurit",
+    "slug": "sistem-sakti-prajurit",
+    "totalEpisodes": 72,
+    "status": "pending"
+  },
+  {
+    "id": "7700062208864095237",
+    "title": "Menembus Dua Zaman Berbeda",
+    "slug": "menembus-dua-zaman-berbeda",
+    "totalEpisodes": 132,
+    "status": "pending"
   }
 ]
