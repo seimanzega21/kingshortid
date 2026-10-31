@@ -1054,14 +1054,14 @@
     "title": "Pengawal Tangguh Nona Bos 1",
     "slug": "pengawal-tangguh-nona-bos-1",
     "totalEpisodes": 100,
-    "status": "processing"
+    "status": "failed"
   },
   {
     "id": "7700062209921076229",
     "title": "Bos Baik, Kita Sejahtera",
     "slug": "bos-baik-kita-sejahtera",
     "totalEpisodes": 171,
-    "status": "pending"
+    "status": "processing"
   },
   {
     "id": "7698017510523685941",
