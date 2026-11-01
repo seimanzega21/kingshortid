@@ -1075,13 +1075,13 @@
     "title": "Sistem Sakti Prajurit",
     "slug": "sistem-sakti-prajurit",
     "totalEpisodes": 72,
-    "status": "processing"
+    "status": "done"
   },
   {
     "id": "7700062208864095237",
     "title": "Menembus Dua Zaman Berbeda",
     "slug": "menembus-dua-zaman-berbeda",
     "totalEpisodes": 132,
-    "status": "pending"
+    "status": "processing"
   }
 ]
