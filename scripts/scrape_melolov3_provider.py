@@ -152,38 +152,62 @@ def api_get_or_create_drama(detail, slug, cover_url):
 
 def api_upsert_episode(drama_db_id, ep_no, url_720, url_540=None, sub_url=None):
     payload = {
-        'episodeNumber': ep_no, 
-        'title': f'Episode {ep_no}', 
-        'videoUrl': url_720, 
+        'episodeNumber': ep_no,
+        'title': f'Episode {ep_no}',
+        'videoUrl': url_720,
         'isActive': True
     }
-    if url_540: 
+    if url_540:
         payload['videoUrl540p'] = url_540
-        
-    try:
-        r = requests.post(f"{API_BASE}/admin/dramas/{drama_db_id}/episodes", headers=ADMIN_HDR, json=payload, timeout=20)
-        if not r.ok: 
-            print(f"      [WARN] DB Episode upsert failed. Status: {r.status_code}")
-            return None
-        ep_id = r.json().get('id')
-        if ep_id and sub_url:
-            sub_payload = {
-                'language': 'indonesia', 
-                'label': 'Indonesia', 
-                'url': sub_url, 
-                'isDefault': True
-            }
-            requests.post(f"{API_BASE}/episodes/{ep_id}/subtitles", headers=ADMIN_HDR, json=sub_payload, timeout=10)
-        return ep_id
-    except Exception as e:
-        print(f"      [ERROR] DB Episode upsert exception: {e}")
+
+    for attempt in range(4):
+        try:
+            r = requests.post(f"{API_BASE}/admin/dramas/{drama_db_id}/episodes", headers=ADMIN_HDR, json=payload, timeout=25)
+            if r.ok:
+                ep_id = r.json().get('id')
+                if ep_id and sub_url:
+                    sub_payload = {
+                        'language': 'indonesia',
+                        'label': 'Indonesia',
+                        'url': sub_url,
+                        'isDefault': True
+                    }
+                    try:
+                        requests.post(f"{API_BASE}/episodes/{ep_id}/subtitles", headers=ADMIN_HDR, json=sub_payload, timeout=10)
+                    except Exception:
+                        pass
+                return ep_id
+            else:
+                print(f"      [WARN] DB Episode upsert failed (attempt {attempt+1}): Status {r.status_code}")
+        except Exception as e:
+            print(f"      [WARN] DB Episode upsert exception (attempt {attempt+1}): {e}")
+        time.sleep(2)
     return None
 
+def fix_mp4_mvhd_if_needed(file_path):
+    try:
+        with open(file_path, 'r+b') as f:
+            header = f.read(128)
+            if len(header) < 40:
+                return
+            if header[4:8] == b'ftyp':
+                ftyp_len = int.from_bytes(header[0:4], 'big')
+                if ftyp_len < len(header) - 16 and header[ftyp_len+4:ftyp_len+8] == b'moov':
+                    mvhd_tag = header[ftyp_len+12:ftyp_len+16]
+                    if mvhd_tag == b'mvhd':
+                        mvhd_len = int.from_bytes(header[ftyp_len+8:ftyp_len+12], 'big')
+                        if mvhd_len != 108:
+                            f.seek(ftyp_len + 8)
+                            f.write((108).to_bytes(4, 'big'))
+    except Exception:
+        pass
+
 def encode_720_and_540(inp, out_720, out_540):
+    fix_mp4_mvhd_if_needed(inp)
     cmd_720 = [
-        'ffmpeg', '-y', '-i', str(inp), 
+        'ffmpeg', '-y', '-i', str(inp),
         '-c:v', 'libx264', '-crf', '26', '-maxrate', '1500k', '-bufsize', '3000k',
-        '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 
+        '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
         '-loglevel', 'error', str(out_720)
     ]
     res_720 = subprocess.run(cmd_720, timeout=600)
@@ -458,6 +482,7 @@ def scrape_single_drama(r2, movie_id, is_test_run=False, save_local=None):
                 'yt-dlp',
                 '--quiet',
                 '--no-warnings',
+                '--socket-timeout', '60',
                 '--retries', '10',
                 '--fragment-retries', '10',
                 '--retry-sleep', '5',
@@ -465,8 +490,10 @@ def scrape_single_drama(r2, movie_id, is_test_run=False, save_local=None):
                 raw_vurl
             ]
             download_success = False
-            for attempt in range(3):
+            for attempt in range(4):
                 try:
+                    if raw_path.exists():
+                        raw_path.unlink()
                     res = subprocess.run(cmd, timeout=300)
                     if res.returncode == 0 and raw_path.exists() and raw_path.stat().st_size > 50*1024:
                         download_success = True
@@ -513,7 +540,13 @@ def scrape_single_drama(r2, movie_id, is_test_run=False, save_local=None):
             time.sleep(2)
             
         print(f"  -> Scrape results for '{title}': {success_count} success, {failed_count} failed, {skipped_count} skipped.")
-        
+
+        # Sync totalEpisodes in DB to match actual count
+        try:
+            requests.post(f"{API_BASE}/dramas", headers=ADMIN_HDR, json={'title': title, 'totalEpisodes': total_eps}, timeout=15)
+        except Exception:
+            pass
+
         # Auto-delete logic removed to allow resuming on failure
         if failed_count > 0 and not is_test_run:
             print(f"  -> [ERROR] Drama '{title}' has {failed_count} failed episodes. Progress saved for resume.")

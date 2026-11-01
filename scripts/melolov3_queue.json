@@ -270,21 +270,21 @@
     "title": "Koki Hebat Kuasai Sekte 4",
     "slug": "koki-hebat-kuasai-sekte-4",
     "totalEpisodes": 80,
-    "status": "failed"
+    "status": "done"
   },
   {
     "id": "7677866738842635269",
     "title": "Bertahan di Hutan 1959 2",
     "slug": "bertahan-di-hutan-1959-2",
     "totalEpisodes": 121,
-    "status": "failed"
+    "status": "done"
   },
   {
     "id": "7681213242730908677",
     "title": "Koki Restoran Jadi Bintang",
     "slug": "koki-restoran-jadi-bintang",
     "totalEpisodes": 116,
-    "status": "failed"
+    "status": "done"
   },
   {
     "id": "7666276364357487669",
@@ -907,7 +907,7 @@
     "title": "Ayo Patahkan Joran, Si Pemancing",
     "slug": "ayo-patahkan-joran-si-pemancing",
     "totalEpisodes": 82,
-    "status": "failed"
+    "status": "done"
   },
   {
     "id": "7686764712477903877",
@@ -1054,21 +1054,21 @@
     "title": "Pengawal Tangguh Nona Bos 1",
     "slug": "pengawal-tangguh-nona-bos-1",
     "totalEpisodes": 100,
-    "status": "failed"
+    "status": "done"
   },
   {
     "id": "7700062209921076229",
     "title": "Bos Baik, Kita Sejahtera",
     "slug": "bos-baik-kita-sejahtera",
     "totalEpisodes": 171,
-    "status": "failed"
+    "status": "processing"
   },
   {
     "id": "7698017510523685941",
     "title": "Kembalinya Tuan Muda 1",
     "slug": "kembalinya-tuan-muda-1",
     "totalEpisodes": 119,
-    "status": "processing"
+    "status": "pending"
   },
   {
     "id": "7701701961459960837",
