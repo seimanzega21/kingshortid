@@ -211,17 +211,18 @@ def encode_720_and_540(inp, out_720, out_540):
         '-loglevel', 'error', str(out_720)
     ]
     res_720 = subprocess.run(cmd_720, timeout=600)
-    if res_720.returncode != 0: 
+    if not (out_720.exists() and out_720.stat().st_size > 50*1024):
         return False
-        
+
     cmd_540 = [
-        'ffmpeg', '-y', '-i', str(out_720), 
-        '-vf', 'scale=-2:540', 
+        'ffmpeg', '-y', '-i', str(out_720),
+        '-vf', 'scale=-2:540',
         '-c:v', 'libx264', '-crf', '28', '-preset', 'fast',
-        '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', 
+        '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart',
         '-loglevel', 'error', str(out_540)
     ]
-    return subprocess.run(cmd_540, timeout=600).returncode == 0
+    res_540 = subprocess.run(cmd_540, timeout=600)
+    return out_540.exists() and out_540.stat().st_size > 50*1024
 
 def scrape_single_drama(r2, movie_id, is_test_run=False, save_local=None):
     if save_local is None:
@@ -504,6 +505,21 @@ def scrape_single_drama(r2, movie_id, is_test_run=False, save_local=None):
                 except Exception as e:
                     print(f" [Attempt {attempt+1}] Error: {e}. Retrying...")
                     time.sleep(5)               
+            if not download_success:
+                # Fallback to direct requests stream download
+                try:
+                    if raw_path.exists():
+                        raw_path.unlink()
+                    r_dl = requests.get(raw_vurl, headers={'User-Agent': 'Mozilla/5.0'}, stream=True, timeout=60)
+                    if r_dl.ok:
+                        with open(raw_path, 'wb') as f:
+                            for chunk in r_dl.iter_content(chunk_size=1024*1024):
+                                if chunk: f.write(chunk)
+                        if raw_path.exists() and raw_path.stat().st_size > 50*1024:
+                            download_success = True
+                except Exception:
+                    pass
+
             if not download_success:
                 print("ERROR (Download failed)")
                 failed_count += 1
