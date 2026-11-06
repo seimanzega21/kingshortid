@@ -1103,20 +1103,20 @@
     "title": "Ia Berburu di Gua Pohon",
     "slug": "ia-berburu-di-gua-pohon",
     "totalEpisodes": 109,
-    "status": "processing"
+    "status": "done"
   },
   {
     "id": "7699366054769773573",
     "title": "Warung Nasi di Depan Proyek",
     "slug": "warung-nasi-di-depan-proyek",
     "totalEpisodes": 75,
-    "status": "pending"
+    "status": "done"
   },
   {
     "id": "7677959976471546885",
     "title": "Sopir Truk di Jalur Maut",
     "slug": "sopir-truk-di-jalur-maut",
     "totalEpisodes": 82,
-    "status": "pending"
+    "status": "processing"
   }
 ]
