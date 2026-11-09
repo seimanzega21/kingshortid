@@ -11,6 +11,8 @@ Features:
 4. Automatic Genre 'Sulih Suara' for dubbed titles
 5. Random natural engagement metrics: Views (max 5000), Likes (max 3000), Rating (max 9.8)
 6. Anti-Bolong Audit & Automatic Healing for every drama
+7. Smart Skip for already 100% completed dramas
+8. Adaptive waiting for active crawler dumps
 """
 
 import sys
@@ -95,7 +97,6 @@ def clean_genres(title, raw_genres):
     return allowed[:6]
 
 def generate_engagement_metrics():
-    # User instructions: max views 5000, max likes 3000, max rating 9.8
     views = random.randint(2850, 4920)
     likes = random.randint(int(views * 0.42), min(2950, int(views * 0.62)))
     rating = round(random.uniform(9.3, 9.8), 1)
@@ -107,9 +108,6 @@ def get_or_create_drama(meta):
     views, likes, rating = generate_engagement_metrics()
     genres = clean_genres(title, meta.get('genres', ['Drama', 'Romantis']))
 
-    print(f"\n[DB] Pendaftaran / Sinkronisasi: '{title}'")
-    print(f"     Genres: {genres} | Views: {views} | Likes: {likes} | Rating: {rating}")
-
     drama_id = None
     try:
         r = requests.get(f"{API_BASE}/dramas?limit=1000&includeInactive=true", headers=ADMIN_HDR, timeout=15)
@@ -117,7 +115,6 @@ def get_or_create_drama(meta):
             for d in r.json().get('dramas', []):
                 if d.get('title', '').strip().lower() == title.lower():
                     drama_id = d['id']
-                    print(f"  -> Drama sudah ada di database (ID: {drama_id})")
                     break
     except Exception as e:
         print(f"  [WARN] Gagal cek drama di DB: {e}")
@@ -145,7 +142,6 @@ def get_or_create_drama(meta):
         r = requests.post(f"{API_BASE}/admin/dramas", headers=ADMIN_HDR, json=payload, timeout=20)
         if r.ok:
             new_id = r.json().get('id')
-            print(f"  -> Berhasil membuat drama di DB (ID: {new_id})")
             requests.patch(f"{API_BASE}/dramas/{new_id}", headers=ADMIN_HDR, json={'isActive': True, 'totalEpisodes': meta['total_eps'], 'views': views, 'likes': likes, 'rating': rating})
             return new_id
         else:
@@ -271,7 +267,10 @@ def ensure_cover(meta, scratch_dir):
 # ── EPISODE WORKER (ZERO PERMANENT DISK D USAGE) ─────────────────────────────
 def process_episode(drama_id, meta, ep_data, scratch_dir):
     ep_num = ep_data['ep']
-    stream_url = ep_data['url']
+    stream_url = ep_data.get('url')
+    if not stream_url:
+        return False
+
     hex_key = ep_data.get('key')
     raw_sub = ep_data.get('subtitle')
     prefix = meta['prefix']
@@ -380,25 +379,62 @@ def audit_and_heal_drama(drama_id, meta, episodes):
     print(f"  [STATUS AKHIR] {meta['title']}: {len(db_nums)}/{len(expected_nums)} Episode di DB KingShort (Missing: {missing_in_db})")
 
 # ── PROCESS SINGLE DRAMA ─────────────────────────────────────────────────────
+def is_drama_already_complete(meta):
+    prefix = meta['prefix']
+    title = meta['title']
+    total_eps = meta['total_eps']
+
+    # 1. Quick check DB
+    try:
+        r = requests.get(f"{API_BASE}/dramas?limit=1000&includeInactive=true", headers=ADMIN_HDR, timeout=10)
+        d_id = None
+        for d in r.json().get('dramas', []):
+            if d.get('title', '').strip().lower() == title.lower():
+                d_id = d['id']
+                break
+        if not d_id:
+            return False
+
+        r_eps = requests.get(f"{API_BASE}/dramas/{d_id}/episodes", headers=ADMIN_HDR, timeout=10)
+        db_eps = r_eps.json()
+        if len(db_eps) != total_eps:
+            return False
+    except:
+        return False
+
+    # 2. Quick check R2 ep1 and epLast
+    k1 = f"{prefix}/ep001.mp4"
+    k_last = f"{prefix}/ep{total_eps:03d}.mp4"
+    if r2_exists(k1) and r2_exists(k_last):
+        return True
+
+    return False
+
 def process_single_drama(meta):
     slug = meta['slug']
     dump_file = DUMPS_DIR / f"{slug}.json"
 
-    # Wait up to 30s for dump to arrive if crawler is still writing
-    for _ in range(15):
+    # Check if already 100% complete
+    if is_drama_already_complete(meta):
+        print(f"[SKIP - SUDAH 100% LENGKAP] {meta['title']} ({meta['total_eps']} eps)")
+        return True
+
+    # Wait up to 180s for valid dump from crawler
+    episodes = []
+    print(f"Menunggu dump data lengkap untuk: {meta['title']} ({slug})...")
+    for _ in range(60):
         if dump_file.exists():
-            break
-        time.sleep(2)
+            try:
+                with open(dump_file, 'r', encoding='utf-8') as f:
+                    episodes = json.load(f)
+                if episodes and len(episodes) == meta['total_eps'] and all(x.get('kind') == 'ok' and x.get('url') for x in episodes):
+                    break
+            except:
+                pass
+        time.sleep(3)
 
-    if not dump_file.exists():
-        print(f"[SKIP] Dump file belum tersedia untuk: {slug}")
-        return False
-
-    with open(dump_file, 'r', encoding='utf-8') as f:
-        episodes = json.load(f)
-
-    if not episodes:
-        print(f"[SKIP] Dump file kosong untuk: {slug}")
+    if not episodes or not all(x.get('kind') == 'ok' and x.get('url') for x in episodes):
+        print(f"[WARN] Dump file belum valid atau belum siap untuk: {slug}")
         return False
 
     print("\n" + "=" * 70)
@@ -445,7 +481,7 @@ def main():
     print("=" * 70)
 
     for idx, drama in enumerate(dramas, 1):
-        print(f"\n>>> [PROGRES {idx}/{len(dramas)}] Memulai Drama {idx}: {drama['title']} ({drama['total_eps']} eps)")
+        print(f"\n>>> [PROGRES {idx}/{len(dramas)}] Memeriksa / Memproses Drama {idx}: {drama['title']} ({drama['total_eps']} eps)")
         process_single_drama(drama)
 
     print("\n" + "=" * 70)
