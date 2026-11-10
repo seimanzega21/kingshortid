@@ -131,7 +131,7 @@ def get_or_create_drama(meta):
         'views': views,
         'likes': likes,
         'rating': rating,
-        'isActive': True
+        'isActive': False  # JANGAN PUBLISH DULU SAMPAI 100% SELESAI SEMUA EPISODE!
     }
 
     if drama_id:
@@ -142,7 +142,7 @@ def get_or_create_drama(meta):
         r = requests.post(f"{API_BASE}/admin/dramas", headers=ADMIN_HDR, json=payload, timeout=20)
         if r.ok:
             new_id = r.json().get('id')
-            requests.patch(f"{API_BASE}/dramas/{new_id}", headers=ADMIN_HDR, json={'isActive': True, 'totalEpisodes': meta['total_eps'], 'views': views, 'likes': likes, 'rating': rating})
+            requests.patch(f"{API_BASE}/dramas/{new_id}", headers=ADMIN_HDR, json={'isActive': False, 'totalEpisodes': meta['total_eps'], 'views': views, 'likes': likes, 'rating': rating})
             return new_id
         else:
             print(f"  [ERROR] Gagal buat drama di DB: {r.status_code} {r.text}")
@@ -376,6 +376,14 @@ def audit_and_heal_drama(drama_id, meta, episodes):
         db_nums = set(e['episodeNumber'] for e in r.json())
         missing_in_db = sorted(list(expected_nums - db_nums))
 
+    # CRITICAL: HANYA AKTIFKAN / TAYANGKAN KE USER APABILA SUDAH 100% LENGKAP TANPA BOLONG!
+    if len(missing_in_db) == 0 and len(db_nums) == len(expected_nums) and len(expected_nums) > 0:
+        requests.patch(f"{API_BASE}/dramas/{drama_id}", headers=ADMIN_HDR, json={'isActive': True, 'status': 'completed'})
+        print(f"  [PUBLISHED 100%] Drama '{meta['title']}' RESMI TAYANG DI MOBILE (isActive: True)!")
+    else:
+        requests.patch(f"{API_BASE}/dramas/{drama_id}", headers=ADMIN_HDR, json={'isActive': False})
+        print(f"  [HOLD DRAFT] Drama '{meta['title']}' BELUM LENGKAP ({len(db_nums)}/{len(expected_nums)}). Tetap DISEMBUNYIKAN (isActive: False)!")
+
     print(f"  [STATUS AKHIR] {meta['title']}: {len(db_nums)}/{len(expected_nums)} Episode di DB KingShort (Missing: {missing_in_db})")
 
 # ── PROCESS SINGLE DRAMA ─────────────────────────────────────────────────────
@@ -406,6 +414,7 @@ def is_drama_already_complete(meta):
     k1 = f"{prefix}/ep001.mp4"
     k_last = f"{prefix}/ep{total_eps:03d}.mp4"
     if r2_exists(k1) and r2_exists(k_last):
+        requests.patch(f"{API_BASE}/dramas/{d_id}", headers=ADMIN_HDR, json={'isActive': True, 'status': 'completed'})
         return True
 
     return False
