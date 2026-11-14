@@ -373,33 +373,41 @@ def audit_and_heal_drama(drama_id, meta, episodes):
     print(f"  [STATUS AKHIR] {meta['title']}: {len(db_nums)}/{len(expected_nums)} Episode di DB KingShort (Missing: {missing_in_db})")
 
 # ── CHECK IF ALREADY COMPLETE ─────────────────────────────────────────────────
-def is_drama_already_complete(meta):
+def is_drama_already_complete(meta, db_map=None):
     prefix = meta['prefix']
     title = meta['title']
     total_eps = meta['total_eps']
 
     try:
-        r = requests.get(f"{API_BASE}/dramas?limit=1000&includeInactive=true", headers=ADMIN_HDR, timeout=10)
-        d_id = None
-        for d in r.json().get('dramas', []):
-            if d.get('title', '').strip().lower() == title.lower():
-                d_id = d['id']
-                break
-        if not d_id:
+        d = None
+        if db_map and title.lower() in db_map:
+            d = db_map[title.lower()]
+        else:
+            r = requests.get(f"{API_BASE}/dramas?limit=1000&includeInactive=true", headers=ADMIN_HDR, timeout=10)
+            if r.ok:
+                for item in r.json().get('dramas', []):
+                    if item.get('title', '').strip().lower() == title.lower():
+                        d = item
+                        break
+
+        if not d or not d.get('id'):
             return False
 
+        d_id = d['id']
         r_eps = requests.get(f"{API_BASE}/dramas/{d_id}/episodes", headers=ADMIN_HDR, timeout=10)
-        db_eps = r_eps.json()
-        if len(db_eps) != total_eps:
+        if not r_eps.ok or len(r_eps.json()) != total_eps:
             return False
-    except:
-        return False
 
-    k1 = f"{prefix}/ep001.mp4"
-    k_last = f"{prefix}/ep{total_eps:03d}.mp4"
-    if r2_exists(k1) and r2_exists(k_last):
-        requests.patch(f"{API_BASE}/dramas/{d_id}", headers=ADMIN_HDR, json={'isActive': True, 'status': 'completed'})
-        return True
+        k1 = f"{prefix}/ep001.mp4"
+        k_last = f"{prefix}/ep{total_eps:03d}.mp4"
+        if r2_exists(k1) and r2_exists(k_last):
+            try:
+                requests.patch(f"{API_BASE}/dramas/{d_id}", headers=ADMIN_HDR, json={'isActive': True, 'status': 'completed'}, timeout=10)
+            except Exception:
+                pass
+            return True
+    except Exception:
+        return False
 
     return False
 
@@ -480,33 +488,50 @@ def run_continuous_ingestion():
     print("STATUS: ZERO STORAGE D: + DRAFT PROTECTION + AUTO SUBTITLE")
     print("=" * 70)
 
+    # Initial scan of KingShort DB once
+    completed_slugs = set()
+    try:
+        r = requests.get(f"{API_BASE}/dramas?limit=1000&includeInactive=true", headers=ADMIN_HDR, timeout=15)
+        db_map = {d.get('title', '').strip().lower(): d for d in r.json().get('dramas', [])}
+        for d in dramas:
+            if is_drama_already_complete(d, db_map):
+                completed_slugs.add(d['slug'])
+                print(f"[INIT COMPLETE] {d['no']} {d['title']} ({d['total_eps']} eps)")
+    except Exception as e:
+        print(f"[WARN] Initial DB scan error: {e}")
+        db_map = {}
+
+    print(f"Total already 100% complete: {len(completed_slugs)}/{len(dramas)}")
+
     while True:
-        all_done = True
-        for idx, drama in enumerate(dramas, 1):
-            if is_drama_already_complete(drama):
-                continue
+        try:
+            if len(completed_slugs) == len(dramas):
+                print("\n" + "=" * 70)
+                print("SELURUH 50 DRAMA BERHASIL DISELESAIKAN & TAYANG 100%!")
+                print("=" * 70)
+                break
 
-            all_done = False
-            slug = drama['slug']
-            dump_file = DUMPS_DIR / f"{slug}.json"
+            for idx, drama in enumerate(dramas, 1):
+                slug = drama['slug']
+                if slug in completed_slugs:
+                    continue
 
-            if dump_file.exists():
-                try:
-                    with open(dump_file, 'r', encoding='utf-8') as fp:
-                        d_eps = json.load(fp)
-                    if d_eps and len(d_eps) == drama['total_eps'] and all(x.get('kind') == 'ok' and x.get('url') for x in d_eps):
-                        print(f"\n>>> [INGEST {idx}/50] Menemukan dump lengkap: {drama['title']} ({drama['total_eps']} eps)")
-                        process_single_drama(drama)
-                except Exception as e:
-                    print(f"Error reading dump {slug}: {e}")
+                dump_file = DUMPS_DIR / f"{slug}.json"
+                if dump_file.exists():
+                    try:
+                        with open(dump_file, 'r', encoding='utf-8') as fp:
+                            d_eps = json.load(fp)
+                        if d_eps and len(d_eps) == drama['total_eps'] and all(x.get('kind') == 'ok' and x.get('url') for x in d_eps):
+                            print(f"\n>>> [INGEST {idx}/50] Menemukan dump lengkap: {drama['title']} ({drama['total_eps']} eps)")
+                            if process_single_drama(drama):
+                                completed_slugs.add(slug)
+                    except Exception as e:
+                        print(f"Error reading dump {slug}: {e}")
 
-        if all_done:
-            print("\n" + "=" * 70)
-            print("SELURUH 50 DRAMA BERHASIL DISELESAIKAN & TAYANG 100%!")
-            print("=" * 70)
-            break
+        except Exception as err:
+            print(f"[RECOVERABLE ERROR IN MAIN LOOP] {err}")
 
-        time.sleep(5)
+        time.sleep(3)
 
 if __name__ == '__main__':
     run_continuous_ingestion()
