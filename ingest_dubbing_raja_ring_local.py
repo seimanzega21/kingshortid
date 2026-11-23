@@ -98,7 +98,6 @@ def fetch_shortmax_stream_info(ep_no, max_retries=5):
                         idx, content = line.split(':', 1)
                         data = json.loads(content)
                         if isinstance(data, dict):
-                            # Try qualities first
                             qualities = data.get('qualities', {})
                             m3u8_url = qualities.get('video_720') or qualities.get('video_1080')
                             if not m3u8_url and 'videoUrl' in data:
@@ -122,7 +121,6 @@ def get_or_create_drama(r2):
     print("STEP 1: CHECKING / REGISTERING DRAMA IN KINGSHORT DB")
     print("=" * 70)
 
-    # 1. Search existing
     try:
         r = requests.get(f"{API_BASE}/dramas", params={"search": DRAMA_TITLE}, timeout=15)
         if r.ok:
@@ -135,7 +133,6 @@ def get_or_create_drama(r2):
     except Exception as e:
         print(f"   [Warn] Search drama failed: {e}")
 
-    # 2. Process & Upload Cover
     print("   [Cover] Downloading & converting cover to pure progressive JPEG...")
     raw_cover_path = os.path.join(WORK_DIR, 'raw_cover.jpg')
     hq_cover_path  = os.path.join(WORK_DIR, 'cover_hq.jpg')
@@ -144,7 +141,6 @@ def get_or_create_drama(r2):
     with open(raw_cover_path, 'wb') as f:
         f.write(r_cov.content)
 
-    # Convert with ffmpeg -update 1
     cmd_cov = ['ffmpeg', '-y', '-i', raw_cover_path, '-update', '1', '-q:v', '2', hq_cover_path]
     subprocess.run(cmd_cov, capture_output=True, check=True)
 
@@ -152,7 +148,6 @@ def get_or_create_drama(r2):
     cover_public_url = upload_file_to_r2(r2, hq_cover_path, r2_cover_key, content_type='image/jpeg')
     print(f"   ✓ Cover uploaded: {cover_public_url}")
 
-    # 3. Register Drama
     payload = {
         'title': DRAMA_TITLE,
         'description': DRAMA_DESC,
@@ -201,40 +196,41 @@ def process_episode(r2, drama_id, ep_no, existing_eps):
 
     print(f"\n[{time.strftime('%H:%M:%S')}] Processing Episode {ep_no:02d}/{TOTAL_EPS}...")
 
-    # Fetch m3u8 stream URL
-    m3u8_url = fetch_shortmax_stream_info(ep_no)
-    if not m3u8_url:
-        print(f"   ✗ Could not get stream URL for EP {ep_no}")
-        return False, "Stream URL fetch failed"
-
-    # If direct akamai, construct proxy or use directly with headers
-    stream_input = m3u8_url
-    if 'akamai-static.shorttv.live' in m3u8_url and not m3u8_url.startswith('https://vidrama.asia'):
-        stream_input = "https://vidrama.asia/api/shortmax/proxy?url=" + urllib.parse.quote(m3u8_url)
-
     local_720 = os.path.join(WORK_DIR, f"ep{ep_no:03d}_720p.mp4")
     local_540 = os.path.join(WORK_DIR, f"ep{ep_no:03d}_540p.mp4")
 
-    # 1. Encode 720p with faststart
+    # 1. 720p Check / Encode
     if not has_r2_720:
-        print(f"   [Transcode] Encoding 720p for EP {ep_no}...")
-        cmd_720 = [
-            'ffmpeg', '-y',
-            '-headers', "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nReferer: https://vidrama.asia/\r\n",
-            '-i', stream_input,
-            '-vf', 'scale=720:-2',
-            '-c:v', 'libx264', '-crf', '23', '-preset', 'fast',
-            '-maxrate', '1500k', '-bufsize', '3000k',
-            '-c:a', 'aac', '-b:a', '128k',
-            '-movflags', '+faststart',
-            '-loglevel', 'warning',
-            local_720
-        ]
-        res = subprocess.run(cmd_720, capture_output=True, text=True, errors='ignore', timeout=600)
-        if res.returncode != 0 or not os.path.exists(local_720) or os.path.getsize(local_720) < 50000:
-            print(f"   ✗ FFmpeg 720p failed for EP {ep_no}: {res.stderr[-300:]}")
-            return False, "720p encode failed"
-        
+        if os.path.exists(local_720) and os.path.getsize(local_720) > 50000:
+            print(f"   [720p] Using existing local file ({os.path.getsize(local_720)/(1024*1024):.1f} MB)...")
+        else:
+            m3u8_url = fetch_shortmax_stream_info(ep_no)
+            if not m3u8_url:
+                print(f"   ✗ Could not get stream URL for EP {ep_no}")
+                return False, "Stream URL fetch failed"
+
+            stream_input = m3u8_url
+            if 'akamai-static.shorttv.live' in m3u8_url and not m3u8_url.startswith('https://vidrama.asia'):
+                stream_input = "https://vidrama.asia/api/shortmax/proxy?url=" + urllib.parse.quote(m3u8_url)
+
+            print(f"   [Transcode] Encoding 720p for EP {ep_no}...")
+            cmd_720 = [
+                'ffmpeg', '-y',
+                '-headers', "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nReferer: https://vidrama.asia/\r\n",
+                '-i', stream_input,
+                '-vf', 'scale=720:-2',
+                '-c:v', 'libx264', '-crf', '23', '-preset', 'fast',
+                '-maxrate', '1500k', '-bufsize', '3000k',
+                '-c:a', 'aac', '-b:a', '128k',
+                '-movflags', '+faststart',
+                '-loglevel', 'warning',
+                local_720
+            ]
+            res = subprocess.run(cmd_720, capture_output=True, text=True, errors='ignore', timeout=600)
+            if res.returncode != 0 or not os.path.exists(local_720) or os.path.getsize(local_720) < 50000:
+                print(f"   ✗ FFmpeg 720p failed for EP {ep_no}: {res.stderr[-300:]}")
+                return False, "720p encode failed"
+
         # Upload 720p
         r2_url_720 = upload_file_to_r2(r2, local_720, r2_key_720)
         if not r2_url_720:
@@ -242,14 +238,21 @@ def process_episode(r2, drama_id, ep_no, existing_eps):
     else:
         r2_url_720 = f"{R2_PUBLIC}/{r2_key_720}"
 
-    # 2. Encode 540p from 720p with faststart
+    # 2. 540p Check / Encode
     if not has_r2_540:
         print(f"   [Transcode] Encoding 540p for EP {ep_no}...")
-        # Source is local_720 if exists, else stream_input
-        source_for_540 = local_720 if os.path.exists(local_720) else stream_input
-        cmd_540 = [
-            'ffmpeg', '-y',
-            '-headers', "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nReferer: https://vidrama.asia/\r\n",
+        # Determine source: prefer local_720 if valid, otherwise stream from R2 720p
+        if os.path.exists(local_720) and os.path.getsize(local_720) > 50000:
+            source_for_540 = local_720
+            is_url = False
+        else:
+            source_for_540 = r2_url_720
+            is_url = True
+
+        cmd_540 = ['ffmpeg', '-y']
+        if is_url:
+            cmd_540.extend(['-headers', "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nReferer: https://vidrama.asia/\r\n"])
+        cmd_540.extend([
             '-i', source_for_540,
             '-vf', 'scale=540:-2',
             '-c:v', 'libx264', '-crf', '26', '-preset', 'fast',
@@ -258,7 +261,7 @@ def process_episode(r2, drama_id, ep_no, existing_eps):
             '-movflags', '+faststart',
             '-loglevel', 'warning',
             local_540
-        ]
+        ])
         res540 = subprocess.run(cmd_540, capture_output=True, text=True, errors='ignore', timeout=400)
         if res540.returncode != 0 or not os.path.exists(local_540) or os.path.getsize(local_540) < 50000:
             print(f"   ✗ FFmpeg 540p failed for EP {ep_no}: {res540.stderr[-300:]}")
