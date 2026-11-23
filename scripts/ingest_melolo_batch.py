@@ -277,16 +277,19 @@ def process_single_drama(drama_info, provider, is_dry_run, local_base_dir):
     return True
 
 def main():
-    urls = [
-        "https://vidrama.asia/movie/pacar-sewaan-ternyata-bos--7701615395941141557?provider=melolo",
-        "https://vidrama.asia/movie/rongsokan-bisa-bicara--7706095950690831365?provider=melolo",
-        "https://vidrama.asia/movie/istri-raksasa-pelindungku--7704211819719560245?provider=melolo",
-        "https://vidrama.asia/movie/terjebak-di-pulau-asing-1--7696821560874650677?provider=melolo",
-        "https://vidrama.asia/movie/mata-emas-pengubah-takdir-1--7696485916629552133?provider=melolo"
-    ]
+    parser = argparse.ArgumentParser(description="Ingestion Pipeline Melolo")
+    parser.add_argument('--url', type=str, nargs='*', help="URL drama Vidrama yang ingin disedot")
+    args = parser.parse_args()
+
+    if args.url:
+        urls = args.url
+    else:
+        urls = [
+            "https://vidrama.asia/movie/sensasi-nelayan-lautan-1--7704613610131082245?provider=melolo"
+        ]
     
     print("="*70)
-    print(f"BATCH INGESTION PIPELINE - 5 Melolo Dramas")
+    print(f"INGESTION PIPELINE - {len(urls)} Drama")
     print("="*70)
     
     for url in urls:
