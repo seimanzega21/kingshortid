@@ -1,17 +1,20 @@
 import re
+import json
 
-with open('scratch/shortmax_watch_ep1.html', 'r', encoding='utf-8', errors='ignore') as f:
+with open('debug_watch_goodshort.html', 'r', encoding='utf-8') as f:
     html = f.read()
 
-print('HTML length:', len(html))
-scripts = re.findall(r'<script[^>]*src=["\']([^"\']+)["\']', html)
-print('Script srcs:')
-for s in scripts[:10]:
-    print('  ', s)
+m3u8s = re.findall(r'https?://[^\s"\'<>]+\.m3u8[^\s"\'<>]*', html)
+print('M3U8 found in HTML:', m3u8s)
 
-for term in ['m3u8', 'videoUrl', 'shortmax', 'stream', 'proxy', 'auth_key', 'action']:
-    matches = [m.start() for m in re.finditer(re.escape(term), html, re.I)]
-    print(f'Occurrences of {term}: {len(matches)}')
-    for idx in matches[:3]:
-        snippet = html[max(0, idx-50):min(len(html), idx+100)].replace('\n', ' ')
-        print(f'   snippet: {snippet}')
+mp4s = re.findall(r'https?://[^\s"\'<>]+\.mp4[^\s"\'<>]*', html)
+print('MP4 found in HTML:', mp4s)
+
+actions = re.findall(r'"([a-f0-9]{40,})"', html)
+print(f'Possible action hashes in HTML: {len(actions)}')
+if actions:
+    print(actions[:10])
+
+chunks = re.findall(r'/_next/static/chunks/[^\s"\'<>]+\.js', html)
+print(f'Chunks count: {len(chunks)}')
+print('Some chunks:', chunks[:5])
