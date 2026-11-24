@@ -1,32 +1,28 @@
-import requests, warnings
-warnings.filterwarnings('ignore')
+import subprocess
+import requests
+import json
+import os
 
-API = 'https://api.shortlovers.id/api'
-DRAMA_ID = 'jayoo8vm9088eggxp69bcd5r'  # Dikuasai Ayah Mantanku - has subtitles
+os.makedirs('temp_check', exist_ok=True)
 
-r = requests.get(f'{API}/dramas/{DRAMA_ID}', verify=False, timeout=15)
-d = r.json()
-eps = d.get('episodes', [])
-ep1 = sorted(eps, key=lambda x: x.get('episodeNumber', 0))[0]
-ep1_id = ep1['id']
-print('Drama:', d.get('title'))
-print('Ep1 video URL:', ep1.get('videoUrl', '')[:100])
+test_url = 'https://goodshort.goodbos.online/hls/71165084?bookId=31001881714&q=720p'
 
-# Get subtitle
-r2 = requests.get(f'{API}/episodes/{ep1_id}/subtitles', verify=False, timeout=10)
-subs = r2.json().get('subtitles', [])
-print(f'Subtitles: {len(subs)}')
-for s in subs:
-    lang = s.get('language')
-    url = s.get('url', '')[:100]
-    print(f'  lang={lang} | url={url}')
+# 1. ffprobe
+probe_cmd = ['ffprobe', '-v', 'quiet', '-print_format', 'json', '-show_streams', test_url]
+p = subprocess.run(probe_cmd, capture_output=True, text=True, errors='ignore')
+print("Streams output:")
+try:
+    streams = json.loads(p.stdout).get('streams', [])
+    print(f"Total streams: {len(streams)}")
+    for s in streams:
+        print(f" - codec_type: {s.get('codec_type')}, codec_name: {s.get('codec_name')}")
+except Exception as e:
+    print(f"Probe parse error: {e}, stdout: {p.stdout}")
 
-# Now check if the VTT URL actually works
-if subs:
-    vtt_url = subs[0].get('url')
-    r3 = requests.get(vtt_url, verify=False, timeout=10)
-    print(f'\nVTT URL status: {r3.status_code}')
-    if r3.ok:
-        print('VTT content (first 200 chars):', r3.text[:200])
-    else:
-        print('VTT not accessible!')
+# 2. Screenshot frame at 15s
+frame_path = 'temp_check/check_frame.jpg'
+shot_cmd = ['ffmpeg', '-y', '-ss', '15', '-i', test_url, '-frames:v', '1', '-update', '1', frame_path]
+res = subprocess.run(shot_cmd, capture_output=True, text=True, errors='ignore')
+print("Screenshot returncode:", res.returncode)
+if os.path.exists(frame_path):
+    print(f"Frame extracted! Size: {os.path.getsize(frame_path)} bytes")
