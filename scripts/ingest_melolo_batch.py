@@ -261,10 +261,13 @@ def process_single_drama(drama_info, provider, is_dry_run, local_base_dir):
     for ep_no, payload, msg in results:
         success = False
         for attempt in range(5):
-            rcr = requests.post(f"{API_BASE}/api/admin/dramas/{drama_db_id}/episodes", headers=ADMIN_HDR, json=payload, timeout=20)
-            if rcr.ok:
-                success = True
-                break
+            try:
+                rcr = requests.post(f"{API_BASE}/api/admin/dramas/{drama_db_id}/episodes", headers=ADMIN_HDR, json=payload, timeout=30)
+                if rcr.ok:
+                    success = True
+                    break
+            except Exception as e:
+                print(f"      [!] Error simpan ep {ep_num} ke DB (attempt {attempt+1}): {e}")
             time.sleep(2)
             
         if success:
