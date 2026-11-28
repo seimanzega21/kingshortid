@@ -88,6 +88,26 @@ def fetch_episode_stream_url(vid_id, ep_no):
             time.sleep(3)
     return None
 
+def download_stream_robust(v_url, dest_path):
+    headers = {'Referer': 'https://vidrama.asia/', 'User-Agent': WEB_HDRS['User-Agent']}
+    for attempt in range(5):
+        try:
+            with requests.get(v_url, headers=headers, stream=True, timeout=30) as resp:
+                if resp.status_code == 200:
+                    with open(dest_path, 'wb') as f:
+                        for chunk in resp.iter_content(chunk_size=65536):
+                            if chunk:
+                                f.write(chunk)
+                    if os.path.exists(dest_path) and os.path.getsize(dest_path) > 100000:
+                        return True
+                elif resp.status_code == 500:
+                    time.sleep(3 + attempt * 2)
+                else:
+                    time.sleep(2)
+        except Exception:
+            time.sleep(2 + attempt)
+    return False
+
 def process_episode_sop(vid_id, ep_no, drama_id, slug, r2, provider, local_dir):
     v_url = fetch_episode_stream_url(vid_id, ep_no)
     if not v_url:
@@ -98,13 +118,21 @@ def process_episode_sop(vid_id, ep_no, drama_id, slug, r2, provider, local_dir):
     
     worker_dir = os.path.join(TEMP_DIR, f"{slug}_ep{ep_no:03d}_{int(time.time()*1000)%10000}")
     os.makedirs(worker_dir, exist_ok=True)
+    raw_download = os.path.join(worker_dir, "downloaded.mp4")
     out_raw = os.path.join(worker_dir, "raw.mp4")
     out_540 = os.path.join(worker_dir, "540p.mp4")
     
     try:
+        ok = download_stream_robust(v_url, raw_download)
+        if not ok:
+            return ep_no, False, None, "Gagal download stream dari CDN"
+
         # Download 720p / raw stream with faststart
-        cmd_raw = ['ffmpeg', '-y', '-headers', 'Referer: https://vidrama.asia/\r\n', '-i', v_url, '-c', 'copy', '-movflags', '+faststart', '-loglevel', 'error', out_raw]
-        subprocess.run(cmd_raw, cwd=worker_dir, check=True)
+        cmd_raw = ['ffmpeg', '-y', '-i', raw_download, '-c', 'copy', '-movflags', '+faststart', '-loglevel', 'error', out_raw]
+        res_raw = subprocess.run(cmd_raw, cwd=worker_dir)
+        if res_raw.returncode != 0 or not os.path.exists(out_raw):
+            cmd_raw_reencode = ['ffmpeg', '-y', '-i', raw_download, '-c:v', 'libx264', '-crf', '23', '-preset', 'veryfast', '-c:a', 'aac', '-movflags', '+faststart', '-loglevel', 'error', out_raw]
+            subprocess.run(cmd_raw_reencode, cwd=worker_dir, check=True)
         
         # 540p encode with faststart
         cmd_540 = ['ffmpeg', '-y', '-i', out_raw, '-vf', 'scale=540:-2', '-c:v', 'libx264', '-preset', 'superfast', '-crf', '25', '-c:a', 'copy', '-movflags', '+faststart', '-loglevel', 'error', out_540]
@@ -267,7 +295,7 @@ def process_single_drama(drama_info, provider, is_dry_run, local_base_dir):
                     success = True
                     break
             except Exception as e:
-                print(f"      [!] Error simpan ep {ep_num} ke DB (attempt {attempt+1}): {e}")
+                print(f"      [!] Error simpan ep {ep_no} ke DB (attempt {attempt+1}): {e}")
             time.sleep(2)
             
         if success:
