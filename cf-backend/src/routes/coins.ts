@@ -154,8 +154,13 @@ export const watchVideoHandler = async (c: any) => {
             updatedAt: now,
         }).where(eq(users.id, userId));
 
-        const updatedUser = await db.select({ coins: users.coins }).from(users).where(eq(users.id, userId)).limit(1).then(r => r[0]);
-        const newBalance = updatedUser?.coins || (user.coins + rewardCoins);
+        const updatedUser = await db.select({
+            coins: users.coins,
+            purchasedCoins: users.purchasedCoins,
+        }).from(users).where(eq(users.id, userId)).limit(1).then(r => r[0]);
+        const newBonusCoins = updatedUser?.coins ?? (user.coins + rewardCoins);
+        const newPurchasedCoins = updatedUser?.purchasedCoins ?? (user.purchasedCoins || 0);
+        const newBalance = newBonusCoins + newPurchasedCoins;
 
         await db.insert(coinTransactions).values({
             userId,
@@ -165,6 +170,7 @@ export const watchVideoHandler = async (c: any) => {
                 ? `Cek Lainnya (${newCount}/${maxPerDay})`
                 : `Nonton Iklan (${newCount}/${maxPerDay})`,
             reference: `${rewardType}_${newCount}`,
+            balanceAfter: newBalance,
         });
 
         await db.insert(dailyRewards).values({
