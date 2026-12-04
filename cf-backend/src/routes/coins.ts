@@ -191,91 +191,6 @@ coinsRoute.post('/watch-video', watchVideoHandler);
 coinsRoute.post('/watch-ad', watchVideoHandler); // Legacy alias
 
 
-// ── POST /api/coins/topup ───────────────────────────────────────────────────
-coinsRoute.post('/topup', async (c) => {
-    try {
-        const user = c.get('user');
-        const userId = user.id;
-        const { packageId } = await c.req.json<{ packageId?: number }>();
-        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
-
-        if (!packageId) {
-            return c.json({ error: 'packageId diperlukan' }, 400);
-        }
-
-        // Cari paket
-        const pkg = TOPUP_PACKAGES.find((p) => p.coins === packageId);
-        if (!pkg) {
-            return c.json({ error: 'Paket tidak valid', available: TOPUP_PACKAGES }, 400);
-        }
-
-        const orderId = `KU-${userId}-${Date.now()}`;
-        const serverKey = c.env.MIDTRANS_SERVER_KEY;
-        const isProduction = String(c.env.MIDTRANS_IS_PRODUCTION || '').toLowerCase() === 'true';
-
-        console.log('[TOPUP DEBUG] Server Key exists:', !!serverKey, 'First 10 chars:', serverKey?.slice(0, 10));
-        console.log('[TOPUP DEBUG] isProduction:', isProduction);
-
-        const snapUrl = isProduction
-            ? 'https://app.midtrans.com/snap/v1/transactions'
-            : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
-
-        const authToken = Buffer.from(`${serverKey}:`).toString('base64');
-
-        const requestBody = {
-            transaction_details: {
-                order_id: orderId,
-                gross_amount: pkg.price,
-            },
-            customer_details: {
-                first_name: user.name || 'User',
-                email: user.email || '',
-                phone: '',
-            },
-            credit_card: {
-                secure: true,
-            },
-        };
-
-        console.log('[TOPUP DEBUG] Request body:', JSON.stringify(requestBody));
-
-        const snapRes = await fetch(snapUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Basic ${authToken}`,
-            },
-            body: JSON.stringify(requestBody),
-        });
-
-        console.log('[TOPUP DEBUG] Midtrans response status:', snapRes.status);
-
-        if (!snapRes.ok) {
-            const errBody = await snapRes.text().catch(() => 'Unknown error');
-            console.error('Midtrans error:', snapRes.status, errBody);
-            return c.json({ error: 'Gagal membuat transaksi Midtrans', detail: errBody }, 502);
-        }
-
-        const snapData: any = await snapRes.json();
-
-        // Transactions will be recorded upon successful payment notification via webhook
-
-        return c.json({
-            success: true,
-            orderId,
-            snapToken: snapData.token,
-            redirectUrl: snapData.redirect_url,
-            package: {
-                coins: pkg.coins,
-                price: pkg.price,
-            },
-        });
-    } catch (error: any) {
-        console.error('Topup error:', error);
-        return c.json({ error: 'Gagal memproses top up', message: error?.message || String(error) }, 500);
-    }
-});
-
 // ── POST /api/coins/redeem-vip (Bypasses adblockers, legacy alias /redeem-ad-free supported) ──
 export const redeemVipHandler = async (c: any) => {
     try {
@@ -292,12 +207,13 @@ export const redeemVipHandler = async (c: any) => {
         const user = await db.select().from(users).where(eq(users.id, userId)).limit(1).then((r: any[]) => r[0]);
         if (!user) return c.json({ error: 'User not found' }, 404);
 
-        if (user.coins < pkg.coins) {
+        const totalCoins = (user.coins || 0) + (user.purchasedCoins || 0);
+        if (totalCoins < pkg.coins) {
             return c.json({
                 error: 'Koin tidak cukup',
                 required: pkg.coins,
-                current: user.coins,
-                shortfold: pkg.coins - user.coins,
+                current: totalCoins,
+                shortfold: pkg.coins - totalCoins,
             }, 400);
         }
 
@@ -364,97 +280,6 @@ export const redeemVipHandler = async (c: any) => {
 
 coinsRoute.post('/redeem-vip', redeemVipHandler);
 coinsRoute.post('/redeem-ad-free', redeemVipHandler); // Legacy alias
-
-
-// ── POST /api/coins/fix-vip-status ────────────────────────────────────────────
-// Fix single user VIP status manually (for users affected by old bug)
-coinsRoute.post('/fix-vip-status', async (c) => {
-    try {
-        const { email } = await c.req.json();
-        if (!email) return c.json({ error: 'Email diperlukan' }, 400);
-
-        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
-        const user = await db.select().from(users).where(eq(users.email, email)).limit(1).then((r: any[]) => r[0]);
-        if (!user) return c.json({ error: 'User tidak ditemukan' }, 404);
-
-        const now = new Date();
-        const hasActiveAdFree = user.adFreeExpiry && new Date(user.adFreeExpiry) > now;
-        const alreadyVip = user.vipStatus === true;
-
-        let patched = false;
-        if (hasActiveAdFree && !alreadyVip) {
-            await db.update(users).set({
-                vipStatus: true,
-                vipExpiry: user.adFreeExpiry,
-                updatedAt: now,
-            }).where(eq(users.id, user.id));
-            patched = true;
-        }
-
-        return c.json({
-            success: true,
-            patched,
-            email: user.email,
-            name: user.name,
-            before: {
-                vipStatus: user.vipStatus,
-                vipExpiry: user.vipExpiry,
-                adFreeExpiry: user.adFreeExpiry,
-            },
-            after: patched ? {
-                vipStatus: true,
-                vipExpiry: user.adFreeExpiry,
-            } : null,
-            message: patched
-                ? `VIP status berhasil diperbaiki untuk ${email}`
-                : `Tidak perlu patch: ${alreadyVip ? 'sudah VIP' : 'tidak punya adFree aktif'}`,
-        });
-    } catch (error: any) {
-        console.error('Fix VIP status error:', error);
-        return c.json({ error: 'Gagal memperbaiki VIP status', message: error?.message }, 500);
-    }
-});
-
-// ── POST /api/coins/migrate-vip ───────────────────────────────────────────────
-// Mass-migrate all users with active adFreeExpiry but vipStatus=false
-coinsRoute.post('/migrate-vip', async (c) => {
-    try {
-        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
-        const now = new Date();
-
-        // Find all users with active adFree but vipStatus=false
-        const affectedUsers = await db.select({
-            id: users.id,
-            email: users.email,
-            name: users.name,
-            adFreeExpiry: users.adFreeExpiry,
-            vipStatus: users.vipStatus,
-        }).from(users).where(
-            sql`${users.adFreeExpiry} IS NOT NULL AND ${users.adFreeExpiry} > ${now} AND (${users.vipStatus} = false OR ${users.vipStatus} IS NULL)`
-        );
-
-        let fixedCount = 0;
-        for (const u of affectedUsers) {
-            await db.update(users).set({
-                vipStatus: true,
-                vipExpiry: u.adFreeExpiry,
-                updatedAt: now,
-            }).where(eq(users.id, u.id));
-            fixedCount++;
-        }
-
-        return c.json({
-            success: true,
-            affectedCount: affectedUsers.length,
-            fixedCount,
-            users: affectedUsers.map(u => ({ email: u.email, name: u.name, adFreeExpiry: u.adFreeExpiry })),
-            message: `${fixedCount} user berhasil dimigrasi ke VIP status`,
-        });
-    } catch (error: any) {
-        console.error('Migrate VIP error:', error);
-        return c.json({ error: 'Gagal migrasi VIP', message: error?.message }, 500);
-    }
-});
 
 // ── GET /api/coins/history ─────────────────────────────────────────────────────
 coinsRoute.get('/history', async (c) => {

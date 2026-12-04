@@ -18,8 +18,6 @@ export type Env = {
         ADMIN_API_KEY: string;
         REVENUECAT_WEBHOOK_SECRET: string;
         REVENUECAT_SECRET_KEY: string;
-        MIDTRANS_SERVER_KEY: string;
-        MIDTRANS_IS_PRODUCTION: string;
     };
     Variables: {
         user: typeof users.$inferSelect;
@@ -27,7 +25,10 @@ export type Env = {
 };
 
 function getSecret(c: Context<Env>) {
-    return new TextEncoder().encode(c.env.JWT_SECRET || 'fallback-secret-key');
+    if (!c.env.JWT_SECRET) {
+        throw new Error('JWT_SECRET is not configured');
+    }
+    return new TextEncoder().encode(c.env.JWT_SECRET);
 }
 
 export async function generateToken(c: Context<Env>, payload: JWTPayload): Promise<string> {

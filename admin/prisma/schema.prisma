@@ -18,9 +18,10 @@ model User {
   providerId String? @map("provider_id")
   role       String  @default("user") // user, admin
 
-  coins     Int       @default(100)
+  coins     Int       @default(200)
   vipStatus Boolean   @default(false) @map("vip_status")
   vipExpiry DateTime? @map("vip_expiry")
+  adFreeExpiry DateTime? @map("ad_free_expiry")
 
   isGuest   Boolean   @default(false) @map("is_guest")
   guestId   String?   @unique @map("guest_id")
@@ -34,9 +35,10 @@ model User {
   preferences    String? // Changed from Json? to String? to match text type in DB
   totalWatchTime Int     @default(0) @map("total_watch_time") // in seconds
 
-  purchasedCoins Int       @default(0) @map("purchased_coins")
-  adWatchCount   Int       @default(0) @map("ad_watch_count")
-  adWatchDate    DateTime? @map("ad_watch_date")
+  purchasedCoins    Int       @default(0) @map("purchased_coins")
+  adWatchCount      Int       @default(0) @map("ad_watch_count")
+  adWatchDate       DateTime? @map("ad_watch_date")
+  deviceFingerprint String?   @map("device_fingerprint")
 
   // Social stats
   followerCount  Int     @default(0) @map("follower_count")
@@ -86,6 +88,7 @@ model User {
   // Subscription
   subscription Subscription?
   payments     Payment[]
+  feedbacks    Feedback[]
   @@map("users")
 }
 
@@ -118,8 +121,11 @@ model Drama {
   releaseDate DateTime? @map("release_date")
   director    String?
   cast        String[]
-  country     String    @default("China")
-  language    String    @default("Mandarin")
+  country       String  @default("China")
+  language      String  @default("Mandarin")
+  providerName  String? @map("provider_name")
+  sourceMovieId String? @map("source_movie_id")
+  realViews     Int     @default(0) @map("real_views")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -152,8 +158,9 @@ model Episode {
   title         String
   description   String? @db.Text
   thumbnail     String?
-  videoUrl      String @map("video_url")
-  videoUrl540p  String? @map("video_url_540p")
+  videoUrl        String  @map("video_url")
+  videoUrl540p    String? @map("video_url_540p")
+  sourceEpisodeId String? @map("source_episode_id")
   duration      Int     @default(0) // in seconds
 
   isVip     Boolean @default(false) @map("is_vip")
@@ -735,5 +742,19 @@ model AppSettings {
   updatedAt Int?    @map("updated_at")
 
   @@map("app_settings")
+}
+
+// ==================== FEEDBACKS ====================
+model Feedback {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   String   @db.Text
+  status    String   @default("unread") // unread, read, resolved
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("feedbacks")
 }
 

@@ -18,7 +18,9 @@
       "FIREBASE_SERVICE_ACCOUNT",
       "SUPABASE_URL",
       "SUPABASE_DB_PASSWORD",
-      "DATABASE_URL"
+      "DATABASE_URL",
+      "REVENUECAT_WEBHOOK_SECRET",
+      "REVENUECAT_SECRET_KEY"
     ]
   },
   "note": "Setelah setup ini, setiap `git push origin main` akan trigger auto-deploy di Coolify. Tidak perlu SSH atau deploy.sh manual."

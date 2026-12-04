@@ -26,6 +26,11 @@ webhooksRoute.post('/revenuecat', async (c) => {
     const authHeader = c.req.header('Authorization');
     const expectedSecret = c.env.REVENUECAT_WEBHOOK_SECRET;
 
+    if (!expectedSecret) {
+        console.error('RevenueCat webhook: REVENUECAT_WEBHOOK_SECRET is not configured');
+        return c.json({ error: 'Server configuration error' }, 500);
+    }
+
     if (!authHeader || authHeader !== expectedSecret) {
         console.warn('RevenueCat webhook: unauthorized request');
         return c.json({ error: 'Unauthorized' }, 401);
@@ -159,113 +164,6 @@ webhooksRoute.post('/revenuecat', async (c) => {
     }
 
     return c.json({ ok: true });
-});
-
-async function calculateSHA512(str: string): Promise<string> {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(str);
-    const hashBuffer = await crypto.subtle.digest('SHA-512', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-// POST /api/webhooks/midtrans
-// Called by Midtrans when a Top Up payment completes
-webhooksRoute.post('/midtrans', async (c) => {
-    try {
-        let body: any;
-        try {
-            body = await c.req.json();
-        } catch {
-            return c.json({ ok: true });
-        }
-
-        const { order_id, transaction_status, gross_amount, status_code, signature_key } = body;
-        console.log(`Midtrans webhook: order_id=${order_id}, status=${transaction_status}`);
-
-        const serverKey = c.env.MIDTRANS_SERVER_KEY;
-        if (!serverKey) {
-            console.error('MIDTRANS_SERVER_KEY is not defined in environment');
-            return c.json({ error: 'Server configuration error' }, 500);
-        }
-
-        const payloadToSign = `${order_id}${status_code}${gross_amount}${serverKey}`;
-        const calculatedSignature = await calculateSHA512(payloadToSign);
-
-        if (calculatedSignature !== signature_key) {
-            console.warn(`Midtrans webhook: signature verification failed. Calculated=${calculatedSignature}, Got=${signature_key}`);
-            return c.json({ error: 'Invalid signature key' }, 403);
-        }
-
-        // Only process successful payments
-        const successStatuses = ['capture', 'settlement'];
-        const pendingStatuses = ['pending', 'authorize'];
-        const failedStatuses = ['deny', 'cancel', 'expire', 'failure'];
-
-        if (!order_id || !order_id.toString().startsWith('KU-')) {
-            return c.json({ ok: true });
-        }
-
-        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
-
-        // Find the transaction
-        const tx = await db.select()
-            .from(coinTransactions)
-            .where(eq(coinTransactions.reference, order_id.toString()))
-            .limit(1)
-            .then((r: any[]) => r[0]);
-
-        if (!tx) {
-            console.warn(`Midtrans webhook: transaction ${order_id} not found`);
-            return c.json({ ok: true });
-        }
-
-        // Already processed? (type sudah 'topup' dan bukan 'topup_pending')
-        if (tx.type === 'topup' && !tx.description?.includes('pending')) {
-            return c.json({ ok: true, alreadyProcessed: true });
-        }
-
-        const userId = tx.userId;
-        const coinAmount = tx.amount;
-
-        if (successStatuses.includes(transaction_status)) {
-            // Update user purchasedCoins
-            await db.update(users)
-                .set({
-                    purchasedCoins: sql`${users.purchasedCoins} + ${coinAmount}`,
-                    updatedAt: new Date(),
-                })
-                .where(eq(users.id, userId));
-
-            // Update transaction to success
-            await db.update(coinTransactions)
-                .set({
-                    type: 'topup',
-                    balanceAfter: sql`(${users.coins} + ${users.purchasedCoins})`,
-                    description: tx.description.replace('Top Up', 'Top Up Success'),
-                })
-                .where(eq(coinTransactions.reference, order_id.toString()));
-
-            console.log(`Midtrans webhook: added ${coinAmount} coins to user ${userId}`);
-        } else if (failedStatuses.includes(transaction_status)) {
-            // Mark as failed
-            await db.update(coinTransactions)
-                .set({
-                    description: tx.description + ' (FAILED)',
-                })
-                .where(eq(coinTransactions.reference, order_id.toString()));
-
-            console.log(`Midtrans webhook: marked ${order_id} as failed`);
-        } else if (pendingStatuses.includes(transaction_status)) {
-            // Keep as pending
-            console.log(`Midtrans webhook: transaction ${order_id} still pending`);
-        }
-
-        return c.json({ ok: true });
-    } catch (error: any) {
-        console.error('Midtrans webhook error:', error);
-        return c.json({ error: 'Webhook processing failed' }, 500);
-    }
 });
 
 export default webhooksRoute;

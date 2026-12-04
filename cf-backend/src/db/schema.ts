@@ -291,3 +291,10 @@ export const feedbacks = pgTable('feedbacks', {
     userFeedbacksIdx: index('feedbacks_user_idx').on(table.userId, table.createdAt),
     statusIdx: index('feedbacks_status_idx').on(table.status),
 }));
+
+// ==================== APP SETTINGS ====================
+export const appSettings = pgTable('app_settings', {
+    key: text('key').primaryKey(),
+    value: text('value'),
+    updatedAt: integer('updated_at'),
+});

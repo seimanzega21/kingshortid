@@ -30,8 +30,8 @@ type VpsEnv = {
         JWT_SECRET: string;
         ADMIN_API_KEY: string;
         FIREBASE_SERVICE_ACCOUNT: string;
-        MIDTRANS_SERVER_KEY: string;
-        MIDTRANS_IS_PRODUCTION: string;
+        REVENUECAT_WEBHOOK_SECRET: string;
+        REVENUECAT_SECRET_KEY: string;
     };
     Variables: Record<string, unknown>;
 };
@@ -45,8 +45,8 @@ app.use('*', async (c, next) => {
     c.env.JWT_SECRET = serverEnv.JWT_SECRET;
     c.env.ADMIN_API_KEY = serverEnv.ADMIN_API_KEY;
     c.env.FIREBASE_SERVICE_ACCOUNT = serverEnv.FIREBASE_SERVICE_ACCOUNT;
-    c.env.MIDTRANS_SERVER_KEY = serverEnv.MIDTRANS_SERVER_KEY;
-    c.env.MIDTRANS_IS_PRODUCTION = serverEnv.MIDTRANS_IS_PRODUCTION;
+    c.env.REVENUECAT_WEBHOOK_SECRET = serverEnv.REVENUECAT_WEBHOOK_SECRET;
+    c.env.REVENUECAT_SECRET_KEY = serverEnv.REVENUECAT_SECRET_KEY;
     await next();
 });
 

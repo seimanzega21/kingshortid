@@ -124,3 +124,7 @@ scraping/freereels/xapk_extracted/
 scraping/freereels/*.apk
 scraping/freereels/*.xapk
 scraping/freereels/__pycache__/
+
+# Archived workspace clutter & scratch
+_archive_workspace/
+scratch/
