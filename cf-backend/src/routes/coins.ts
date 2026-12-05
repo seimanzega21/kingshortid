@@ -108,85 +108,122 @@ coinsRoute.get('/status', async (c) => {
 });
 
 // ── POST /api/coins/watch-video (Bypasses adblockers, legacy alias /watch-ad supported) ──
+// Idempotent when the client sends `adViewId` (one unique id per rewarded ad view):
+// retries with the same id never credit twice. All claims for a user are serialized
+// with a transaction-scoped advisory lock so the daily cap cannot be exceeded by parallel requests.
+const AD_VIEW_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+const AD_VIEW_DEDUPE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
 export const watchVideoHandler = async (c: any) => {
     try {
         const userId = c.get('user').id;
-        const { type = 'general' } = await c.req.json();
-        const now = new Date();
-        // WIB = UTC+7. Midnight WIB is 17:00 UTC of previous day.
-        const wibNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-        const y = wibNow.getUTCFullYear();
-        const m = wibNow.getUTCMonth();
-        const d = wibNow.getUTCDate();
-        const todayStart = new Date(Date.UTC(y, m, d) - 7 * 60 * 60 * 1000);
-        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
+        const body = await c.req.json().catch(() => ({}));
+        const type = body?.type ?? 'general';
+        const rawAdViewId = typeof body?.adViewId === 'string' ? body.adViewId.trim() : '';
+        const adViewId = AD_VIEW_ID_PATTERN.test(rawAdViewId) ? rawAdViewId : null;
 
-        const user = await db.select().from(users).where(eq(users.id, userId)).limit(1).then((r: any[]) => r[0]);
-        if (!user) return c.json({ error: 'User not found' }, 404);
-
-        // Determine reward config based on ad type
         const isCekLainnya = type === 'cek_lainnya';
-        const rewardType = isCekLainnya ? 'cek_lainnya' : 'ad_general';
-        const maxPerDay = isCekLainnya ? 15 : 0;
         if (!isCekLainnya) {
             return c.json({ error: 'Iklan umum sudah diganti dengan Cek Lainnya (Ad). Silakan gunakan tombol Cek Lainnya.' }, 400);
         }
+        const rewardType = 'cek_lainnya';
+        const maxPerDay = 15;
         const rewardCoins = AD_REWARD; // 20
 
-        // Check daily limit from dailyRewards table
-        const todayAdsResult = await db.select({ count: sql<number>`count(*)` })
-            .from(dailyRewards)
-            .where(and(
-                eq(dailyRewards.userId, userId),
-                eq(dailyRewards.rewardType, rewardType),
-                gte(dailyRewards.claimedAt, todayStart),
-            ));
-        const todayCount = Number(todayAdsResult[0]?.count || 0);
+        const now = new Date();
+        // WIB = UTC+7. Midnight WIB is 17:00 UTC of previous day.
+        const wibNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+        const todayStart = new Date(Date.UTC(wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate()) - 7 * 60 * 60 * 1000);
+        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
 
-        if (todayCount >= maxPerDay) {
-            return c.json({ error: 'Daily ad limit reached', adsRemaining: 0, type }, 400);
-        }
+        const result = await db.transaction(async (tx) => {
+            await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ad_reward:${userId}`}))`);
 
-        // Atomic update: increment coins
-        const newCount = todayCount + 1;
-        await db.update(users).set({
-            coins: sql`${users.coins} + ${rewardCoins}`,
-            updatedAt: now,
-        }).where(eq(users.id, userId));
+            const countToday = async () => {
+                const rows = await tx.select({ count: sql<number>`count(*)` })
+                    .from(dailyRewards)
+                    .where(and(
+                        eq(dailyRewards.userId, userId),
+                        eq(dailyRewards.rewardType, rewardType),
+                        gte(dailyRewards.claimedAt, todayStart),
+                    ));
+                return Number(rows[0]?.count || 0);
+            };
 
-        const updatedUser = await db.select({
-            coins: users.coins,
-            purchasedCoins: users.purchasedCoins,
-        }).from(users).where(eq(users.id, userId)).limit(1).then(r => r[0]);
-        const newBonusCoins = updatedUser?.coins ?? (user.coins + rewardCoins);
-        const newPurchasedCoins = updatedUser?.purchasedCoins ?? (user.purchasedCoins || 0);
-        const newBalance = newBonusCoins + newPurchasedCoins;
+            if (adViewId) {
+                const existing = await tx.select({ id: coinTransactions.id })
+                    .from(coinTransactions)
+                    .where(and(
+                        eq(coinTransactions.userId, userId),
+                        gte(coinTransactions.createdAt, new Date(now.getTime() - AD_VIEW_DEDUPE_WINDOW_MS)),
+                        eq(coinTransactions.reference, `ad_view_${adViewId}`),
+                    ))
+                    .limit(1);
 
-        await db.insert(coinTransactions).values({
-            userId,
-            type: 'earn',
-            amount: rewardCoins,
-            description: isCekLainnya
-                ? `Cek Lainnya (${newCount}/${maxPerDay})`
-                : `Nonton Iklan (${newCount}/${maxPerDay})`,
-            reference: `${rewardType}_${newCount}`,
-            balanceAfter: newBalance,
+                if (existing.length > 0) {
+                    const todayCount = await countToday();
+                    const balanceRow = await tx.select({ coins: users.coins, purchasedCoins: users.purchasedCoins })
+                        .from(users).where(eq(users.id, userId)).limit(1).then(r => r[0]);
+                    return {
+                        status: 200,
+                        body: {
+                            success: true,
+                            duplicate: true,
+                            reward: 0,
+                            adCount: todayCount,
+                            adsRemaining: Math.max(0, maxPerDay - todayCount),
+                            newBalance: (balanceRow?.coins || 0) + (balanceRow?.purchasedCoins || 0),
+                            type,
+                        },
+                    };
+                }
+            }
+
+            const todayCount = await countToday();
+            if (todayCount >= maxPerDay) {
+                return { status: 400, body: { error: 'Daily ad limit reached', adsRemaining: 0, type } };
+            }
+
+            const updated = await tx.update(users)
+                .set({ coins: sql`${users.coins} + ${rewardCoins}`, updatedAt: now })
+                .where(eq(users.id, userId))
+                .returning({ coins: users.coins, purchasedCoins: users.purchasedCoins });
+            if (!updated[0]) {
+                return { status: 404, body: { error: 'User not found' } };
+            }
+
+            const newCount = todayCount + 1;
+            const newBalance = (updated[0].coins || 0) + (updated[0].purchasedCoins || 0);
+
+            await tx.insert(coinTransactions).values({
+                userId,
+                type: 'earn',
+                amount: rewardCoins,
+                description: `Cek Lainnya (${newCount}/${maxPerDay})`,
+                reference: adViewId ? `ad_view_${adViewId}` : `${rewardType}_${newCount}`,
+                balanceAfter: newBalance,
+            });
+
+            await tx.insert(dailyRewards).values({
+                userId,
+                rewardType,
+                amount: rewardCoins,
+            });
+
+            return {
+                status: 200,
+                body: {
+                    success: true,
+                    reward: rewardCoins,
+                    adCount: newCount,
+                    adsRemaining: maxPerDay - newCount,
+                    newBalance,
+                    type,
+                },
+            };
         });
 
-        await db.insert(dailyRewards).values({
-            userId,
-            rewardType,
-            amount: rewardCoins,
-        });
-
-        return c.json({
-            success: true,
-            reward: rewardCoins,
-            adCount: newCount,
-            adsRemaining: maxPerDay - newCount,
-            newBalance,
-            type,
-        });
+        return c.json(result.body, result.status);
     } catch (error) {
         console.error('Watch ad error:', error);
         return c.json({ error: 'Failed to reward ad watch' }, 500);
