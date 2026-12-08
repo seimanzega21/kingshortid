@@ -15,6 +15,7 @@ auth.post('/login', async (c) => {
 
         const user = await db.select().from(users).where(eq(users.email, email)).limit(1).then((r: any[]) => r[0]);
         if (!user) return c.json({ message: 'User tidak ditemukan' }, 401);
+        if (!user.isActive) return c.json({ message: 'Akun dinonaktifkan' }, 403);
         if (!user.password) return c.json({ message: 'Login method tidak valid' }, 401);
 
         const isValid = await bcrypt.compare(password, user.password);
@@ -273,6 +274,11 @@ auth.post('/upgrade', requireAuth, async (c) => {
     }
 });
 
+const ALLOWED_GOOGLE_CLIENT_IDS = new Set([
+    '792703614360-otv4rv6t9t2f01bveci47nn8t5h01q0q.apps.googleusercontent.com', // Android
+    '792703614360-hh4e7ks8fttkqmdevrg6c8d3eif5dp9n.apps.googleusercontent.com', // Web
+]);
+
 // POST /api/auth/google
 auth.post('/google', async (c) => {
     try {
@@ -282,12 +288,26 @@ auth.post('/google', async (c) => {
         let googleUser: { sub: string; email: string; name: string; picture: string };
 
         if (idToken) {
-            // Verify Google ID token
-            const googleRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${idToken}`);
+            // Verify Google ID token & audience (prevents token substitution from other Google apps)
+            const googleRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
             if (!googleRes.ok) return c.json({ message: 'Token Google tidak valid' }, 401);
-            googleUser = await googleRes.json() as any;
+            const info = await googleRes.json() as any;
+            if (!info.aud || !ALLOWED_GOOGLE_CLIENT_IDS.has(info.aud)) {
+                return c.json({ message: 'Token Google tidak sesuai aplikasi' }, 401);
+            }
+            if (info.email_verified !== true && info.email_verified !== 'true') {
+                return c.json({ message: 'Email Google belum terverifikasi' }, 401);
+            }
+            googleUser = info;
         } else {
-            // Use access token to get user info
+            // Verify access token audience before trusting userinfo
+            const tokenInfoRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`);
+            if (!tokenInfoRes.ok) return c.json({ message: 'Token Google tidak valid' }, 401);
+            const tokenInfo = await tokenInfoRes.json() as any;
+            if (!tokenInfo.aud || !ALLOWED_GOOGLE_CLIENT_IDS.has(tokenInfo.aud)) {
+                return c.json({ message: 'Token Google tidak sesuai aplikasi' }, 401);
+            }
+
             const googleRes = await fetch('https://www.googleapis.com/userinfo/v2/me', {
                 headers: { Authorization: `Bearer ${accessToken}` },
             });
@@ -350,30 +370,92 @@ auth.post('/google', async (c) => {
 
 
 
-// POST /api/auth/sync-subscription
+const REVENUECAT_PROJECT_ID = '0b2f9dbf';
+
+async function verifyRevenueCatActiveVip(
+    userId: string,
+    secretKey: string
+): Promise<{ active: boolean; expiry: Date | null } | { error: string }> {
+    const encodedId = encodeURIComponent(userId);
+
+    // 1. Try RevenueCat REST API v2 (matches sk_ v2 keys configured in Coolify)
+    const v2Url = `https://api.revenuecat.com/v2/projects/${REVENUECAT_PROJECT_ID}/customers/${encodedId}/active_entitlements`;
+    const v2Res = await fetch(v2Url, {
+        headers: { Authorization: `Bearer ${secretKey}`, Accept: 'application/json' },
+    });
+
+    if (v2Res.ok) {
+        const data = await v2Res.json() as any;
+        const items: any[] = Array.isArray(data?.items) ? data.items : [];
+        if (items.length === 0) return { active: false, expiry: null };
+
+        let latestMs = 0;
+        let hasLifetime = false;
+        for (const item of items) {
+            if (item.expires_at == null) {
+                hasLifetime = true;
+            } else {
+                const ms = typeof item.expires_at === 'number' ? item.expires_at : new Date(item.expires_at).getTime();
+                if (!isNaN(ms) && ms > latestMs) latestMs = ms;
+            }
+        }
+        if (hasLifetime) return { active: true, expiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) };
+        if (latestMs > Date.now()) return { active: true, expiry: new Date(latestMs) };
+        return { active: false, expiry: null };
+    }
+
+    if (v2Res.status === 404) {
+        return { active: false, expiry: null };
+    }
+
+    // 2. Fallback to RevenueCat REST API v1 if a v1 secret key is configured
+    if (v2Res.status === 401 || v2Res.status === 403) {
+        const v1Res = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodedId}`, {
+            headers: { Authorization: `Bearer ${secretKey}`, Accept: 'application/json' },
+        });
+        if (v1Res.status === 404) return { active: false, expiry: null };
+        if (v1Res.ok) {
+            const data = await v1Res.json() as any;
+            const ent = data?.subscriber?.entitlements?.premium;
+            if (!ent) return { active: false, expiry: null };
+            if (!ent.expires_date) return { active: true, expiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) };
+            const exp = new Date(ent.expires_date);
+            if (!isNaN(exp.getTime()) && exp.getTime() > Date.now()) {
+                return { active: true, expiry: exp };
+            }
+            return { active: false, expiry: null };
+        }
+    }
+
+    return { error: `RevenueCat verification failed (${v2Res.status})` };
+}
+
+// POST /api/auth/sync-subscription — Server-verified via RevenueCat (never trusts client expiryDate)
 auth.post('/sync-subscription', requireAuth, async (c) => {
     try {
         const user = c.get('user');
-        const { expiryDate, productId } = await c.req.json();
+        const rcSecretKey = c.env.REVENUECAT_SECRET_KEY;
 
-        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
-        let expiry: Date | null = null;
-
-        if (expiryDate) {
-            expiry = new Date(expiryDate);
-            if (isNaN(expiry.getTime())) {
-                return c.json({ message: 'Invalid expiryDate' }, 400);
-            }
-        } else {
-            // Default to 7 days from now if missing, or handle based on productId
-            const days = productId?.includes('monthly') ? 30 : 7;
-            expiry = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+        if (!rcSecretKey) {
+            console.error('sync-subscription: REVENUECAT_SECRET_KEY is not configured');
+            return c.json({ message: 'Subscription verification unavailable' }, 503);
         }
 
+        const verification = await verifyRevenueCatActiveVip(user.id, rcSecretKey);
+        if ('error' in verification) {
+            console.error('sync-subscription verification error:', verification.error);
+            return c.json({ message: 'Failed to verify subscription with RevenueCat' }, 502);
+        }
+
+        if (!verification.active || !verification.expiry) {
+            return c.json({ message: 'No active VIP subscription found' }, 403);
+        }
+
+        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
         const [updated] = await db.update(users)
             .set({
                 vipStatus: true,
-                vipExpiry: expiry,
+                vipExpiry: verification.expiry,
                 updatedAt: new Date(),
             })
             .where(eq(users.id, user.id))
@@ -382,7 +464,7 @@ auth.post('/sync-subscription', requireAuth, async (c) => {
         const { password: _, ...userWithoutPassword } = updated;
         return c.json({
             vipStatus: true,
-            vipExpiry: expiry,
+            vipExpiry: verification.expiry,
             user: userWithoutPassword,
         });
     } catch (error) {

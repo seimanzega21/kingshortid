@@ -1,4 +1,21 @@
-import { NextResponse } from 'next/server';
+const ALLOWED_EXACT_HOSTS = new Set([
+    'stream.shortlovers.id',
+    'cdn.shortlovers.id',
+    'api.shortlovers.id',
+]);
+
+function isAllowedSubtitleUrl(rawUrl: string): boolean {
+    try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol !== 'https:') return false;
+        const host = parsed.hostname.toLowerCase();
+        if (ALLOWED_EXACT_HOSTS.has(host)) return true;
+        if (host.endsWith('.r2.dev') || host.endsWith('.r2.cloudflarestorage.com')) return true;
+        return false;
+    } catch {
+        return false;
+    }
+}
 
 export async function GET(request: Request) {
     try {
@@ -9,7 +26,11 @@ export async function GET(request: Request) {
             return new Response('Missing url parameter', { status: 400 });
         }
 
-        const res = await fetch(targetUrl);
+        if (!isAllowedSubtitleUrl(targetUrl)) {
+            return new Response('Forbidden subtitle host', { status: 403 });
+        }
+
+        const res = await fetch(targetUrl, { redirect: 'error' });
         
         if (!res.ok) {
             return new Response(`Failed to fetch from CDN: ${res.status}`, { status: res.status });

@@ -97,7 +97,6 @@ async function signJwt(payload: any, secret: string, expiresInSeconds: number = 
 
 const BYPASS_PATHS = [
     '/api/admin/auth/login',
-    '/api/admin/auth/register',
     '/api/health',
     '/api/proxy-vtt'
 ];

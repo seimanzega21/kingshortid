@@ -357,95 +357,13 @@ rewardsRoute.post('/claim-rate', async (c) => {
     }
 });
 
-// POST /api/rewards/earn-bonus-video — Reward for watching an ad
-const earnBonusVideoHandler = async (c: any) => {
-    try {
-        const userId = c.get('user').id;
-        const { type, amount } = await c.req.json();
-        const now = new Date();
-        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
+// Legacy ad reward endpoints disabled (replaced by idempotent /rewards/watch-video capped at 15/day)
+const deprecatedAdRewardHandler = (c: any) =>
+    c.json({ error: 'Endpoint ini sudah tidak digunakan. Silakan perbarui aplikasi KingShort.' }, 410);
 
-        // Validate type
-        if (!['checkin_bonus', 'general_ad'].includes(type)) {
-            return c.json({ error: 'Invalid ad type' }, 400);
-        }
-
-        // Validate amount range
-        if (type === 'checkin_bonus' && amount !== 50) {
-            return c.json({ error: 'Invalid bonus amount' }, 400);
-        }
-        if (type === 'general_ad' && amount !== 50) {
-            return c.json({ error: 'Invalid bonus amount' }, 400);
-        }
-
-        // Check daily limit for general ads (max 10/day)
-        if (type === 'general_ad') {
-            const todayAds = await db.select({ count: sql<number>`count(*)` }).from(dailyRewards)
-                .where(and(
-                    eq(dailyRewards.userId, userId),
-                    eq(dailyRewards.rewardType, 'ad_general'),
-                    gte(dailyRewards.claimedAt, todayStart),
-                ));
-            const adCount = Number(todayAds[0]?.count || 0);
-            if (adCount >= 10) {
-                return c.json({ error: 'Daily ad limit reached', adsRemaining: 0 }, 400);
-            }
-        }
-
-        const user = await db.select().from(users).where(eq(users.id, userId)).limit(1).then((r: any[]) => r[0]);
-        if (!user) return c.json({ error: 'User not found' }, 404);
-
-        // Use atomic increment
-        await db.update(users).set({ 
-            coins: sql`${users.coins} + ${amount}`, 
-            updatedAt: now 
-        }).where(eq(users.id, userId));
-
-        const updatedUser = await db.select({ coins: users.coins }).from(users).where(eq(users.id, userId)).limit(1).then(r => r[0]);
-        const newBalance = updatedUser?.coins || user.coins + amount;
-
-        const description = type === 'checkin_bonus'
-            ? 'Bonus Cek Lainnya (Iklan)'
-            : `Hadiah Tonton Iklan (+${amount})`;
-
-        await db.insert(coinTransactions).values({
-            userId,
-            type: 'earn', // Changed from ad_reward to match other working endpoints
-            amount,
-            description,
-            // balanceAfter: newBalance,
-        });
-
-        await db.insert(dailyRewards).values({
-            userId,
-            rewardType: type === 'checkin_bonus' ? 'ad_checkin' : 'ad_general',
-            amount,
-        });
-
-        // Calculate remaining ads for general type
-        let adsRemaining = 10;
-        if (type === 'general_ad') {
-            const todayAdsAfter = await db.select({ count: sql<number>`count(*)` }).from(dailyRewards)
-                .where(and(
-                    eq(dailyRewards.userId, userId),
-                    eq(dailyRewards.rewardType, 'ad_general'),
-                    gte(dailyRewards.claimedAt, todayStart),
-                ));
-            adsRemaining = Math.max(10 - Number(todayAdsAfter[0]?.count || 0), 0);
-        }
-
-        return c.json({ success: true, bonus: amount, newBalance, adsRemaining });
-    } catch (error) {
-        console.error('Claim ad error:', error);
-        return c.json({ error: 'Failed to claim ad reward' }, 500);
-    }
-};
-
-rewardsRoute.post('/complete-task', earnBonusVideoHandler);
-// Keep old routes for backward compatibility with old APKs
-rewardsRoute.post('/earn-bonus-video', earnBonusVideoHandler);
-rewardsRoute.post('/claim-ad', earnBonusVideoHandler);
+rewardsRoute.post('/complete-task', deprecatedAdRewardHandler);
+rewardsRoute.post('/earn-bonus-video', deprecatedAdRewardHandler);
+rewardsRoute.post('/claim-ad', deprecatedAdRewardHandler);
 
 // GET /api/rewards/achievements
 rewardsRoute.get('/achievements', async (c) => {
