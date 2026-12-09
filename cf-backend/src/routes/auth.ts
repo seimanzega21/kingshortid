@@ -370,7 +370,27 @@ auth.post('/google', async (c) => {
 
 
 
-const REVENUECAT_PROJECT_ID = '0b2f9dbf';
+let cachedRcProjectId: string | null = null;
+
+async function getRevenueCatProjectId(secretKey: string): Promise<string | null> {
+    if (cachedRcProjectId) return cachedRcProjectId;
+    try {
+        const res = await fetch('https://api.revenuecat.com/v2/projects', {
+            headers: { Authorization: `Bearer ${secretKey}`, Accept: 'application/json' },
+        });
+        if (res.ok) {
+            const data = await res.json() as any;
+            const id = data?.items?.[0]?.id;
+            if (typeof id === 'string' && id.length > 0) {
+                cachedRcProjectId = id;
+                return id;
+            }
+        }
+    } catch {
+        // Fall through to default project ID
+    }
+    return 'proj0b2f9dbf';
+}
 
 async function verifyRevenueCatActiveVip(
     userId: string,
@@ -378,8 +398,9 @@ async function verifyRevenueCatActiveVip(
 ): Promise<{ active: boolean; expiry: Date | null } | { error: string }> {
     const encodedId = encodeURIComponent(userId);
 
-    // 1. Try RevenueCat REST API v2 (matches sk_ v2 keys configured in Coolify)
-    const v2Url = `https://api.revenuecat.com/v2/projects/${REVENUECAT_PROJECT_ID}/customers/${encodedId}/active_entitlements`;
+    // 1. Try RevenueCat REST API v2 (auto-discovers proj... ID for sk_ v2 keys)
+    const projectId = await getRevenueCatProjectId(secretKey);
+    const v2Url = `https://api.revenuecat.com/v2/projects/${projectId}/customers/${encodedId}/active_entitlements`;
     const v2Res = await fetch(v2Url, {
         headers: { Authorization: `Bearer ${secretKey}`, Accept: 'application/json' },
     });
