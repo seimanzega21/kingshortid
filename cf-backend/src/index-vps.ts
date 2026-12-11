@@ -21,6 +21,10 @@ import adminRoute from './routes/admin';
 import webhooksRoute from './routes/webhooks';
 import { serverEnv } from './env';
 import { privacyPolicyHtml, deleteAccountHtml } from './pages';
+import { renderLandingPageHtml, renderDramaSharePageHtml, type LandingDrama } from './landing';
+import { getDb } from './db';
+import { dramas, episodes } from './db/schema';
+import { eq, desc, and, inArray } from 'drizzle-orm';
 
 // Inject env as fake Cloudflare Bindings so all routes work unchanged
 type VpsEnv = {
@@ -110,13 +114,118 @@ app.get('/.well-known/assetlinks.json', (c) => {
     });
 });
 
-// Health check
-app.get('/', (c) => c.json({
-    status: 'ok',
-    service: 'KingShortID API',
-    version: '2.0.1',
-    runtime: 'Bun (VPS)',
-}));
+// Official Landing Page (HTML on shortlovers.id) / JSON Health Check (api.shortlovers.id & non-HTML)
+app.get('/', async (c) => {
+    const accept = c.req.header('accept') || '';
+    const host = (c.req.header('host') || '').toLowerCase();
+
+    if (accept.includes('text/html') && !host.startsWith('api.')) {
+        let landingDramas: LandingDrama[] = [];
+        try {
+            const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
+            const topDramas = await db
+                .select({
+                    id: dramas.id,
+                    title: dramas.title,
+                    description: dramas.description,
+                    cover: dramas.cover,
+                    totalEpisodes: dramas.totalEpisodes,
+                    views: dramas.views,
+                    rating: dramas.rating,
+                    genres: dramas.genres,
+                })
+                .from(dramas)
+                .where(eq(dramas.isActive, true))
+                .orderBy(desc(dramas.views))
+                .limit(12);
+
+            const dramaIds = topDramas.map((d) => d.id);
+            const ep1Map = new Map<string, string>();
+            if (dramaIds.length > 0) {
+                const ep1Rows = await db
+                    .select({ dramaId: episodes.dramaId, videoUrl: episodes.videoUrl })
+                    .from(episodes)
+                    .where(and(inArray(episodes.dramaId, dramaIds), eq(episodes.episodeNumber, 1)));
+                for (const row of ep1Rows) {
+                    if (row.dramaId && row.videoUrl) ep1Map.set(row.dramaId, row.videoUrl);
+                }
+            }
+
+            landingDramas = topDramas.map((d) => ({
+                id: d.id,
+                title: d.title,
+                description: d.description || '',
+                cover: d.cover || '',
+                totalEpisodes: d.totalEpisodes || 0,
+                views: d.views || 0,
+                rating: Number(d.rating || 0),
+                genres: Array.isArray(d.genres) ? (d.genres as string[]) : [],
+                ep1VideoUrl: ep1Map.get(d.id) || null,
+            }));
+        } catch (err) {
+            console.error('Landing dramas fetch error:', err);
+        }
+
+        c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=60');
+        return c.html(renderLandingPageHtml(landingDramas));
+    }
+
+    return c.json({
+        status: 'ok',
+        service: 'KingShortID API',
+        version: '2.0.1',
+        runtime: 'Bun (VPS)',
+    });
+});
+
+// Dynamic Drama Share & Deep Link Page (https://shortlovers.id/drama/:id)
+app.get('/drama/:id', async (c) => {
+    const id = c.req.param('id');
+    try {
+        const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
+        const rows = await db
+            .select({
+                id: dramas.id,
+                title: dramas.title,
+                description: dramas.description,
+                cover: dramas.cover,
+                totalEpisodes: dramas.totalEpisodes,
+                views: dramas.views,
+                rating: dramas.rating,
+                genres: dramas.genres,
+            })
+            .from(dramas)
+            .where(eq(dramas.id, id))
+            .limit(1);
+
+        const d = rows[0];
+        if (!d) return c.redirect('/');
+
+        const ep1 = await db
+            .select({ videoUrl: episodes.videoUrl })
+            .from(episodes)
+            .where(and(eq(episodes.dramaId, d.id), eq(episodes.episodeNumber, 1)))
+            .limit(1);
+
+        c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=60');
+        return c.html(
+            renderDramaSharePageHtml({
+                id: d.id,
+                title: d.title,
+                description: d.description || '',
+                cover: d.cover || '',
+                totalEpisodes: d.totalEpisodes || 0,
+                views: d.views || 0,
+                rating: Number(d.rating || 0),
+                genres: Array.isArray(d.genres) ? (d.genres as string[]) : [],
+                ep1VideoUrl: ep1[0]?.videoUrl || null,
+            })
+        );
+    } catch (err) {
+        console.error('Drama share page error:', err);
+        return c.redirect('/');
+    }
+});
 
 app.get('/health', (c) => c.json({
     status: 'ok',
