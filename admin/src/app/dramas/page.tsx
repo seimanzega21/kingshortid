@@ -275,7 +275,7 @@ export default function DramaManagement() {
     return (
         <div>
             {/* ============ STICKY TOP ============ */}
-            <div className="sticky top-0 z-30 bg-[#09090b]">
+            <div className="sticky top-14 lg:top-0 z-20 bg-[#09090b]/95 backdrop-blur-md border-b border-white/[0.06]">
                 {/* Header */}
                 <div className="px-4 md:px-8 pt-4 md:pt-6 pb-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 md:mb-5">
@@ -304,7 +304,7 @@ export default function DramaManagement() {
                                 <CheckCircle size={15} className={completing ? 'animate-spin' : ''} />
                                 <span>{completing ? 'Memproses...' : 'Komplit Semua'}</span>
                             </button>
-                            <Link href="/dramas/new" className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 md:gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 md:px-5 py-2 md:py-2.5 rounded-lg font-semibold text-xs md:text-sm shadow-lg shadow-cyan-500/10">
+                            <Link href="/dramas/new" className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 md:gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black px-4 md:px-5 py-2 md:py-2.5 rounded-xl font-bold text-xs md:text-sm shadow-lg shadow-amber-500/20 transition-all">
                                 <Plus size={15} /> <span>Tambah Drama</span>
                             </Link>
                         </div>

@@ -1,178 +1,85 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/auth';
-import { PrismaClient } from '@prisma/client';
+import prisma from '@/lib/prisma';
 
-const prisma = new PrismaClient();
+function escapeCsv(val: unknown): string {
+    const str = String(val ?? '');
+    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+}
 
 /**
- * POST /api/analytics/export
- * Export analytics data as CSV or JSON
+ * GET /api/analytics/export?period=7d|30d|90d
+ * Downloads a clean CSV report of KingShort overview + top dramas.
+ * Protected by middleware.ts (admin_token cookie required).
  */
-export async function POST(request: NextRequest) {
+export async function GET(request: NextRequest) {
     try {
-        await requireAdmin(request);
+        const period = request.nextUrl.searchParams.get('period') || '7d';
+        const days = period === '90d' ? 90 : period === '30d' ? 30 : 7;
+        const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-        const body = await request.json();
-        const { format = 'json', type = 'overview', dateRange } = body;
-
-        const now = new Date();
-        const startDate = dateRange?.start
-            ? new Date(dateRange.start)
-            : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000); // Last 30 days
-        const endDate = dateRange?.end
-            ? new Date(dateRange.end)
-            : now;
-
-        let data: any = {};
-
-        switch (type) {
-            case 'overview':
-                data = await getOverviewData(startDate, endDate);
-                break;
-            case 'users':
-                data = await getUsersData(startDate, endDate);
-                break;
-            case 'content':
-                data = await getContentData(startDate, endDate);
-                break;
-            case 'revenue':
-                data = await getRevenueData(startDate, endDate);
-                break;
-            default:
-                return NextResponse.json({ error: 'Invalid export type' }, { status: 400 });
-        }
-
-        if (format === 'csv') {
-            const csv = convertToCSV(data);
-            return new NextResponse(csv, {
-                headers: {
-                    'Content-Type': 'text/csv',
-                    'Content-Disposition': `attachment; filename="analytics-${type}-${Date.now()}.csv"`,
+        const [totalUsers, newUsers, totalDramas, totalEpisodes, topDramas] = await Promise.all([
+            prisma.user.count(),
+            prisma.user.count({ where: { createdAt: { gte: startDate } } }),
+            prisma.drama.count({ where: { isActive: true } }),
+            prisma.episode.count({ where: { isActive: true } }),
+            prisma.drama.findMany({
+                where: { isActive: true },
+                orderBy: { views: 'desc' },
+                take: 25,
+                select: {
+                    title: true,
+                    views: true,
+                    totalEpisodes: true,
+                    rating: true,
+                    status: true,
+                    isVip: true,
                 },
-            });
-        }
+            }),
+        ]);
 
-        return NextResponse.json({
-            data,
-            metadata: {
-                type,
-                dateRange: { start: startDate, end: endDate },
-                exportedAt: now.toISOString(),
+        const lines: string[] = [];
+        lines.push('KINGSHORT ANALYTICS REPORT');
+        lines.push(`Periode,${days} Hari Terakhir`);
+        lines.push(`Tanggal Export,${new Date().toISOString()}`);
+        lines.push('');
+        lines.push('RINGKASAN,NILAI');
+        lines.push(`Total Pengguna,${totalUsers}`);
+        lines.push(`Pengguna Baru (${days} Hari),${newUsers}`);
+        lines.push(`Total Drama Aktif,${totalDramas}`);
+        lines.push(`Total Episode Aktif,${totalEpisodes}`);
+        lines.push('');
+        lines.push('TOP 25 DRAMA TERPOPULER');
+        lines.push('No,Judul Drama,Views,Total Episode,Rating,Status,VIP');
+
+        topDramas.forEach((d, idx) => {
+            lines.push([
+                idx + 1,
+                escapeCsv(d.title),
+                d.views ?? 0,
+                d.totalEpisodes ?? 0,
+                Number(d.rating || 0).toFixed(1),
+                d.status || 'ongoing',
+                d.isVip ? 'Ya' : 'Tidak',
+            ].join(','));
+        });
+
+        const csv = '\uFEFF' + lines.join('\n');
+        const dateTag = new Date().toISOString().slice(0, 10);
+
+        return new NextResponse(csv, {
+            headers: {
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': `attachment; filename="kingshort-analytics-${period}-${dateTag}.csv"`,
             },
         });
-    } catch (error: any) {
+    } catch (error) {
         console.error('Error exporting analytics:', error);
         return NextResponse.json(
-            { error: 'Failed to export analytics' },
+            { error: 'Gagal mengekspor laporan analitik' },
             { status: 500 }
         );
-    }
-}
-
-async function getOverviewData(startDate: Date, endDate: Date) {
-    const [totalUsers, totalDramas, totalEpisodes, totalViews] = await Promise.all([
-        prisma.user.count(),
-        prisma.drama.count({ where: { isActive: true } }),
-        prisma.episode.count({ where: { isActive: true } }),
-        prisma.watchHistory.count({
-            where: { watchedAt: { gte: startDate, lte: endDate } },
-        }),
-    ]);
-
-    return {
-        totalUsers,
-        totalDramas,
-        totalEpisodes,
-        totalViews,
-        period: { start: startDate, end: endDate },
-    };
-}
-
-async function getUsersData(startDate: Date, endDate: Date) {
-    const users = await prisma.user.findMany({
-        where: { createdAt: { gte: startDate, lte: endDate } },
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            coins: true,
-            vipStatus: true,
-            createdAt: true,
-            _count: {
-                select: {
-                    watchHistory: true,
-                },
-            },
-        },
-        orderBy: { createdAt: 'desc' },
-    });
-
-    return users;
-}
-
-async function getContentData(startDate: Date, endDate: Date) {
-    const dramas = await prisma.drama.findMany({
-        where: {
-            createdAt: { gte: startDate, lte: endDate },
-        },
-        select: {
-            id: true,
-            title: true,
-            genres: true,
-            views: true,
-            rating: true,
-            totalEpisodes: true,
-            createdAt: true,
-        },
-        orderBy: { views: 'desc' },
-    });
-
-    return dramas;
-}
-
-async function getRevenueData(startDate: Date, endDate: Date) {
-    const transactions = await prisma.coinTransaction.findMany({
-        where: {
-            type: 'topup',
-            createdAt: { gte: startDate, lte: endDate },
-        },
-        select: {
-            id: true,
-            userId: true,
-            amount: true,
-            description: true,
-            createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-    });
-
-    const totalRevenue = transactions.reduce((sum, t) => sum + t.amount, 0);
-
-    return {
-        transactions,
-        totalRevenue,
-    };
-}
-
-function convertToCSV(data: any): string {
-    if (Array.isArray(data)) {
-        if (data.length === 0) return '';
-
-        const headers = Object.keys(data[0]);
-        const rows = data.map(item =>
-            headers.map(header => {
-                const value = item[header];
-                if (typeof value === 'object' && value !== null) {
-                    return JSON.stringify(value);
-                }
-                return `"${value}"`;
-            }).join(',')
-        );
-
-        return [headers.join(','), ...rows].join('\n');
-    } else {
-        const headers = Object.keys(data);
-        const values = headers.map(h => data[h]);
-        return [headers.join(','), values.join(',')].join('\n');
     }
 }

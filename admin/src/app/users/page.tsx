@@ -253,9 +253,109 @@ export default function UserManagement() {
                 </div>
             </div>
 
-            {/* User Table */}
-            <div className="rounded-2xl border border-zinc-800/60 bg-[#121212]/80 backdrop-blur-sm overflow-hidden shadow-xl">
-                <div className="overflow-x-auto w-full">
+            {/* Mobile Card List (< md) */}
+            <div className="space-y-3 md:hidden">
+                {isLoading ? (
+                    Array(4).fill(0).map((_, i) => (
+                        <Skeleton key={i} className="h-28 rounded-2xl bg-zinc-900" />
+                    ))
+                ) : users.length > 0 ? (
+                    users.map((user) => {
+                        const isVipActive = user.vipStatus && (!user.vipExpiry || new Date(user.vipExpiry) > new Date());
+                        const isOnline = user.lastSeen && (Date.now() - new Date(user.lastSeen).getTime()) < 5 * 60 * 1000;
+                        return (
+                            <div
+                                key={user.id}
+                                className={`rounded-2xl border p-4 space-y-3 ${
+                                    selectedIds.has(user.id)
+                                        ? 'border-amber-500/40 bg-amber-500/[0.04]'
+                                        : 'border-white/[0.07] bg-[#111114]'
+                                }`}
+                            >
+                                <div className="flex items-start gap-3">
+                                    {user.role !== "admin" && (
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedIds.has(user.id)}
+                                            onChange={() => toggleSelect(user.id)}
+                                            className="mt-1 rounded border-zinc-600 bg-zinc-800 accent-amber-500"
+                                        />
+                                    )}
+                                    <Link href={`/users/${user.id}`} className="flex items-center gap-3 flex-1 min-w-0">
+                                        <div className="relative flex-shrink-0">
+                                            <div className="h-10 w-10 rounded-full bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400 font-bold text-xs uppercase">
+                                                {user.name?.substring(0, 2) || '??'}
+                                            </div>
+                                            {isOnline && (
+                                                <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-[#111114]" />
+                                            )}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-semibold text-white text-sm truncate">{user.name}</p>
+                                            <p className="text-xs text-zinc-500 truncate">{user.email}</p>
+                                        </div>
+                                    </Link>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    {isVipActive && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25 font-medium">
+                                            <Crown size={10} /> VIP
+                                        </span>
+                                    )}
+                                    <span className="px-2 py-0.5 rounded-full bg-white/[0.05] text-amber-300 font-semibold">
+                                        {user.coins?.toLocaleString() || 0} koin
+                                    </span>
+                                    <span className={`px-2 py-0.5 rounded-full font-medium ${user.isActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}>
+                                        {user.isActive ? 'Aktif' : 'Nonaktif'}
+                                    </span>
+                                    {user.isGuest && (
+                                        <span className="px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-400">Tamu</span>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+                                    <span className="text-[11px] text-zinc-500">
+                                        Gabung {new Date(user.createdAt).toLocaleDateString('id-ID')}
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        <Link
+                                            href={`/users/${user.id}`}
+                                            className="px-2.5 py-1 rounded-lg bg-white/[0.06] text-xs font-medium text-zinc-200"
+                                        >
+                                            Detail
+                                        </Link>
+                                        <button
+                                            onClick={() => handleStatusChange(user.id, user.isActive)}
+                                            className={`p-1.5 rounded-lg ${user.isActive ? 'text-zinc-400 bg-white/[0.04]' : 'text-emerald-400 bg-emerald-500/10'}`}
+                                            title={user.isActive ? "Ban User" : "Activate User"}
+                                        >
+                                            {user.isActive ? <Ban size={14} /> : <CheckCircle2 size={14} />}
+                                        </button>
+                                        {user.role !== "admin" && (
+                                            <button
+                                                onClick={() => setConfirmAction(user.id)}
+                                                className="p-1.5 rounded-lg text-rose-400 bg-rose-500/10"
+                                                title="Hapus"
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })
+                ) : (
+                    <div className="rounded-2xl border border-white/[0.07] bg-[#111114] p-8 text-center text-sm text-zinc-500">
+                        Tidak ada pengguna ditemukan.
+                    </div>
+                )}
+            </div>
+
+            {/* User Table (md+) */}
+            <div className="rounded-2xl border border-white/[0.07] bg-[#111114] overflow-hidden shadow-xl">
+                <div className="hidden md:block overflow-x-auto w-full">
                     <table className="w-full text-left text-sm whitespace-nowrap">
                     <thead className="bg-[#1A1A1A] border-b border-zinc-800 text-xs uppercase text-zinc-500">
                         <tr>

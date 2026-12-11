@@ -3,76 +3,71 @@ import prisma from '@/lib/prisma';
 
 const DEFAULT_SETTINGS = {
     // Basic
-    appName: "KingShort",
-    appDescription: "Platform Drama Pendek Terbaik",
+    appName: 'KingShort',
+    appDescription: 'Platform Drama Pendek Terbaik',
     maintenanceMode: false,
     registrationsOpen: true,
 
     // Localization
-    currency: "IDR",
-    language: "id",
+    currency: 'IDR',
+    language: 'id',
 
-    // === BANNERS ===
+    // Legal & Contact
+    termsUrl: 'https://api.shortlovers.id/terms',
+    privacyUrl: 'https://api.shortlovers.id/privacy',
+    contactEmail: 'support@kingshort.id',
+    contactPhone: '',
+
+    // Security
+    maxLoginAttempts: 5,
+    sessionTimeout: 24,
+    twoFactorEnabled: false,
+
+    // Banners
     bannerMode: 'auto',
     bannerRotationDays: 2,
 
-    // === IKLAN (ADS) ===
+    // Ads
     adsEnabled: true,
     adsBannerEnabled: true,
     adsInterstitialEnabled: true,
     adsRewardedEnabled: true,
-    adsFrequency: 3,
+    adsFrequency: 5,
     maxDailyAds: 10,
-
-    // === FITUR BERBAYAR (PREMIUM) ===
-    premiumEnabled: true,
-    vipSystemEnabled: true,
-    coinSystemEnabled: true,
-    vipEpisodeEnabled: true,
-    subscriptionEnabled: true,
-
-    // === MONETIZATION ===
-    coinPricePerEpisode: 10,
-    dailySpinEnabled: true,
-    dailyCheckInEnabled: true,
-    freeCoinsOnRegister: 100,
-
-    // === VIP PRICING (dalam IDR) ===
-    vipMonthlyPrice: 49000,
-    vipYearlyPrice: 490000,
+    interstitialCloseDelay: 5,
+    rewardedCoinsAmount: 10,
+    bannerPosition: 'bottom',
+    adUnitBanner: 'ca-app-pub-6488135194537188/9618189192',
+    adUnitInterstitial: 'ca-app-pub-6488135194537188/4043621823',
+    adUnitRewarded: 'ca-app-pub-6488135194537188/1033626745',
 };
 
 // GET /api/settings
 export async function GET() {
     try {
         const rows = await prisma.appSettings.findMany();
-        const settings: Record<string, any> = {};
+        const settings: Record<string, string> = {};
         for (const row of rows) {
-            settings[row.key] = row.value;
+            settings[row.key] = row.value ?? '';
         }
 
         return NextResponse.json({
             ...DEFAULT_SETTINGS,
             ...settings,
-            // Convert specific types back
             maintenanceMode: settings.maintenanceMode === 'true',
             registrationsOpen: settings.registrationsOpen !== 'false',
-            bannerRotationDays: parseInt(settings.bannerRotationDays || '2'),
+            twoFactorEnabled: settings.twoFactorEnabled === 'true',
+            maxLoginAttempts: parseInt(settings.maxLoginAttempts || '5', 10),
+            sessionTimeout: parseInt(settings.sessionTimeout || '24', 10),
+            bannerRotationDays: parseInt(settings.bannerRotationDays || '2', 10),
             adsEnabled: settings.adsEnabled !== 'false',
             adsBannerEnabled: settings.adsBannerEnabled !== 'false',
             adsInterstitialEnabled: settings.adsInterstitialEnabled !== 'false',
             adsRewardedEnabled: settings.adsRewardedEnabled !== 'false',
-            adsFrequency: parseInt(settings.adsFrequency || '3'),
-            maxDailyAds: parseInt(settings.maxDailyAds || '10'),
-            premiumEnabled: settings.premiumEnabled !== 'false',
-            vipSystemEnabled: settings.vipSystemEnabled !== 'false',
-            coinSystemEnabled: settings.coinSystemEnabled !== 'false',
-            vipEpisodeEnabled: settings.vipEpisodeEnabled !== 'false',
-            subscriptionEnabled: settings.subscriptionEnabled !== 'false',
-            coinPricePerEpisode: parseInt(settings.coinPricePerEpisode || '10'),
-            freeCoinsOnRegister: parseInt(settings.freeCoinsOnRegister || '100'),
-            vipMonthlyPrice: parseInt(settings.vipMonthlyPrice || '49000'),
-            vipYearlyPrice: parseInt(settings.vipYearlyPrice || '490000'),
+            adsFrequency: parseInt(settings.adsFrequency || '5', 10),
+            maxDailyAds: parseInt(settings.maxDailyAds || '10', 10),
+            interstitialCloseDelay: parseInt(settings.interstitialCloseDelay || '5', 10),
+            rewardedCoinsAmount: parseInt(settings.rewardedCoinsAmount || '10', 10),
         });
     } catch (error) {
         console.error('Settings GET Error:', error);
@@ -86,7 +81,6 @@ export async function POST(request: NextRequest) {
         const body = await request.json();
         const now = Math.floor(Date.now() / 1000);
 
-        // Filter keys and update
         const updates = [];
         for (const key of Object.keys(DEFAULT_SETTINGS)) {
             if (body[key] !== undefined) {
@@ -101,7 +95,6 @@ export async function POST(request: NextRequest) {
         }
 
         await prisma.$transaction(updates);
-
         return NextResponse.json({ success: true, message: 'Settings saved' });
     } catch (error) {
         console.error('Settings POST Error:', error);
