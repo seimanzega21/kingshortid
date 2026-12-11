@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import {
     ChevronLeft, Save, PlayCircle, Trash2, Loader2,
     Image as ImageIcon, Eye, Clock, Film, Globe, Languages,
-    ToggleLeft, ToggleRight, ExternalLink, X, Plus, Camera, Link2, Lock
+    ToggleLeft, ToggleRight, ExternalLink, X, Plus, Camera, Link2, Lock,
+    SkipBack, SkipForward
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -53,7 +54,10 @@ export default function DramaDetailPage() {
     const [vipRange, setVipRange] = useState({ start: 1, end: 1, isVip: true, coinPrice: 50 });
 
     // Video Preview Modal State
-    const [previewEpisode, setPreviewEpisode] = useState<{ id: string, title?: string, videoUrl: string, subtitleUrl: string | null } | null>(null);
+    const [previewEpisode, setPreviewEpisode] = useState<{ id: string; episodeNumber: number; title?: string; videoUrl: string; subtitleUrl: string | null } | null>(null);
+    const [autoPlayNext, setAutoPlayNext] = useState(true);
+    const [playbackRate, setPlaybackRate] = useState(1);
+    const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
     // Cover edit state
     const [coverFile, setCoverFile] = useState<File | null>(null);
@@ -131,6 +135,7 @@ export default function DramaDetailPage() {
 
             setPreviewEpisode({
                 id: ep.id,
+                episodeNumber: ep.episodeNumber,
                 title: ep.title || `Episode ${ep.episodeNumber}`,
                 videoUrl: ep.videoUrl,
                 subtitleUrl: subUrl ? `/api/proxy-vtt?url=${encodeURIComponent(subUrl)}&cb=${Date.now()}` : null
@@ -140,12 +145,52 @@ export default function DramaDetailPage() {
             toast.error("Gagal menarik subtitle: " + e.message);
             setPreviewEpisode({
                 id: ep.id,
+                episodeNumber: ep.episodeNumber,
                 title: ep.title || `Episode ${ep.episodeNumber}`,
                 videoUrl: ep.videoUrl,
                 subtitleUrl: null
             });
         }
     };
+
+    const sortedPlayableEpisodes = [...episodes].sort((a, b) => a.episodeNumber - b.episodeNumber);
+    const currentPreviewIndex = previewEpisode
+        ? sortedPlayableEpisodes.findIndex((ep) => ep.id === previewEpisode.id)
+        : -1;
+    const prevPlayableEpisode =
+        currentPreviewIndex > 0
+            ? sortedPlayableEpisodes
+                  .slice(0, currentPreviewIndex)
+                  .reverse()
+                  .find((ep) => Boolean(ep.videoUrl)) || null
+            : null;
+    const nextPlayableEpisode =
+        currentPreviewIndex >= 0 && currentPreviewIndex < sortedPlayableEpisodes.length - 1
+            ? sortedPlayableEpisodes
+                  .slice(currentPreviewIndex + 1)
+                  .find((ep) => Boolean(ep.videoUrl)) || null
+            : null;
+
+    useEffect(() => {
+        if (previewVideoRef.current) {
+            previewVideoRef.current.playbackRate = playbackRate;
+        }
+    }, [playbackRate, previewEpisode?.id]);
+
+    useEffect(() => {
+        if (!previewEpisode) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                setPreviewEpisode(null);
+            } else if ((e.key === "ArrowRight" || e.key.toLowerCase() === "n") && nextPlayableEpisode) {
+                playEpisode(nextPlayableEpisode);
+            } else if ((e.key === "ArrowLeft" || e.key.toLowerCase() === "p") && prevPlayableEpisode) {
+                playEpisode(prevPlayableEpisode);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [previewEpisode, nextPlayableEpisode, prevPlayableEpisode]);
 
     // Helper to compress image client-side to max 1080x1620, quality 0.85 (JPEG)
     // Instantly drops an 8-15MB upscaled photo down to ~150-250KB for instant upload
@@ -1119,20 +1164,18 @@ export default function DramaDetailPage() {
                 </div>
             )}
 
-            {/* Video Preview Modal */}
+            {/* Video Preview Modal — Split 9:16 Cinema Player */}
             {previewEpisode && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden shadow-2xl w-full max-w-4xl">
-                        <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-black/50">
-                            <h3 className="text-white font-medium flex items-center gap-2">
-                                <PlayCircle size={16} className="text-cyan-500" />
-                                {previewEpisode.title}
-                            </h3>
-                            <button onClick={() => setPreviewEpisode(null)} className="text-zinc-400 hover:text-white p-1 rounded-full hover:bg-zinc-800 transition-colors">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="relative aspect-video bg-black flex items-center justify-center">
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-2 sm:p-4"
+                    onClick={() => setPreviewEpisode(null)}
+                >
+                    <div
+                        className="bg-[#111114] border border-white/[0.1] rounded-2xl overflow-hidden shadow-2xl w-full max-w-4xl max-h-[94dvh] flex flex-col md:flex-row"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Left / Top: Vertical 9:16 Video Theater */}
+                        <div className="relative bg-black flex items-center justify-center flex-1 min-h-[46vh] md:min-h-[75vh] max-h-[58dvh] md:max-h-[88dvh]">
                             <style dangerouslySetInnerHTML={{__html:`
                                 video::cue {
                                     background: transparent !important;
@@ -1145,27 +1188,37 @@ export default function DramaDetailPage() {
                                 }
                             `}} />
                             <video
+                                key={previewEpisode.id}
                                 src={previewEpisode.videoUrl}
                                 controls
                                 autoPlay
-                                className="w-full h-full outline-none"
+                                playsInline
+                                className="h-full w-full max-h-[58dvh] md:max-h-[88dvh] object-contain outline-none"
                                 crossOrigin="anonymous"
-                                onPlay={(e) => {
+                                onLoadedMetadata={(e) => {
+                                    e.currentTarget.playbackRate = playbackRate;
                                     const tracks = e.currentTarget.textTracks;
                                     for (let i = 0; i < tracks.length; i++) {
                                         tracks[i].mode = 'showing';
                                     }
                                 }}
-                                onTimeUpdate={(e) => {
+                                onPlay={(e) => {
+                                    e.currentTarget.playbackRate = playbackRate;
                                     const tracks = e.currentTarget.textTracks;
                                     for (let i = 0; i < tracks.length; i++) {
-                                        if (tracks[i].mode !== 'showing') {
-                                            tracks[i].mode = 'showing';
-                                        }
+                                        tracks[i].mode = 'showing';
+                                    }
+                                }}
+                                onEnded={() => {
+                                    if (autoPlayNext && nextPlayableEpisode) {
+                                        playEpisode(nextPlayableEpisode);
                                     }
                                 }}
                                 ref={(videoEl) => {
-                                    if (!videoEl || !previewEpisode.subtitleUrl) return;
+                                    previewVideoRef.current = videoEl;
+                                    if (!videoEl) return;
+                                    videoEl.playbackRate = playbackRate;
+                                    if (!previewEpisode.subtitleUrl) return;
                                     const enableTrack = () => {
                                         const tracks = videoEl.textTracks;
                                         for (let i = 0; i < tracks.length; i++) {
@@ -1175,7 +1228,6 @@ export default function DramaDetailPage() {
                                         }
                                     };
                                     enableTrack();
-                                    videoEl.addEventListener('loadedmetadata', enableTrack, { once: true });
                                 }}
                             >
                                 {previewEpisode.subtitleUrl && (
@@ -1195,15 +1247,116 @@ export default function DramaDetailPage() {
                                 )}
                             </video>
                         </div>
-                        {previewEpisode.subtitleUrl ? (
-                            <div className="p-3 bg-emerald-500/10 text-emerald-400 text-xs border-t border-emerald-500/20 flex items-center gap-2">
-                                <Globe size={14} /> Subtitle Indonesian (VTT) loaded successfully.
+
+                        {/* Right / Bottom: Controls & Episode Picker */}
+                        <div className="w-full md:w-80 flex flex-col border-t md:border-t-0 md:border-l border-white/[0.08] bg-[#111114] max-h-[36dvh] md:max-h-[88dvh]">
+                            {/* Header */}
+                            <div className="flex items-start justify-between gap-2 px-4 py-3.5 border-b border-white/[0.07]">
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                                        Episode {previewEpisode.episodeNumber} / {sortedPlayableEpisodes.length}
+                                    </p>
+                                    <h3 className="text-sm font-bold text-white truncate mt-0.5">
+                                        {drama?.title}
+                                    </h3>
+                                </div>
+                                <button
+                                    onClick={() => setPreviewEpisode(null)}
+                                    className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer flex-shrink-0"
+                                    aria-label="Tutup Player"
+                                >
+                                    <X size={18} />
+                                </button>
                             </div>
-                        ) : (
-                            <div className="p-3 bg-amber-500/10 text-amber-400 text-xs border-t border-amber-500/20 flex items-center gap-2">
-                                <Languages size={14} /> No subtitles available for this episode.
+
+                            {/* Prev / Next + Speed + Auto-Next Controls */}
+                            <div className="px-4 py-3 border-b border-white/[0.07] space-y-3">
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        onClick={() => prevPlayableEpisode && playEpisode(prevPlayableEpisode)}
+                                        disabled={!prevPlayableEpisode}
+                                        className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-semibold text-zinc-200 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                    >
+                                        <SkipBack size={14} />
+                                        <span>Prev Ep</span>
+                                    </button>
+                                    <button
+                                        onClick={() => nextPlayableEpisode && playEpisode(nextPlayableEpisode)}
+                                        disabled={!nextPlayableEpisode}
+                                        className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-xs font-bold text-black disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer"
+                                    >
+                                        <span>Next Ep</span>
+                                        <SkipForward size={14} />
+                                    </button>
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                    <div className="flex items-center gap-1">
+                                        {[1, 1.25, 1.5, 2].map((rate) => (
+                                            <button
+                                                key={rate}
+                                                onClick={() => setPlaybackRate(rate)}
+                                                className={`px-2 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
+                                                    playbackRate === rate
+                                                        ? "bg-amber-500/20 text-amber-400 border border-amber-500/35"
+                                                        : "bg-white/[0.04] text-zinc-400 hover:text-white"
+                                                }`}
+                                            >
+                                                {rate}x
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <label className="flex items-center gap-1.5 text-zinc-400 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={autoPlayNext}
+                                            onChange={(e) => setAutoPlayNext(e.target.checked)}
+                                            className="rounded border-zinc-600 bg-zinc-800 accent-amber-500"
+                                        />
+                                        <span>Auto-Next</span>
+                                    </label>
+                                </div>
+
+                                {/* Clean Subtitle Status Badge */}
+                                <div className="flex items-center gap-1.5 text-[11px]">
+                                    {previewEpisode.subtitleUrl ? (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                            <Globe size={12} /> Subtitle .VTT Aktif
+                                        </span>
+                                    ) : (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] text-zinc-400 border border-white/[0.07]">
+                                            <Languages size={12} /> Hardsub / Tanpa .VTT terpisah
+                                        </span>
+                                    )}
+                                </div>
                             </div>
-                        )}
+
+                            {/* Scrollable Episode Picker Grid */}
+                            <div className="flex-1 overflow-y-auto p-4">
+                                <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2.5">
+                                    Pilih Episode
+                                </p>
+                                <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-4 gap-1.5">
+                                    {sortedPlayableEpisodes.map((ep) => {
+                                        const isCurrent = ep.id === previewEpisode.id;
+                                        return (
+                                            <button
+                                                key={ep.id}
+                                                disabled={!ep.videoUrl}
+                                                onClick={() => ep.videoUrl && playEpisode(ep)}
+                                                className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-30 ${
+                                                    isCurrent
+                                                        ? "bg-amber-500 text-black shadow-md shadow-amber-500/25"
+                                                        : "bg-white/[0.04] hover:bg-white/[0.1] text-zinc-300 border border-white/[0.06]"
+                                                }`}
+                                            >
+                                                {ep.episodeNumber}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
