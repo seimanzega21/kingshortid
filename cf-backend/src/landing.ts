@@ -338,11 +338,71 @@ const SHARED_STYLES = `
     border-color: rgba(245,158,11,0.4); color: var(--gold-light);
   }
   .ep-lock-mini { font-size: 10px; opacity: 0.85; }
+
+  /* Catalog Filter & Search Bar */
+  .catalog-bar {
+    display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px;
+  }
+  .search-wrap { position: relative; max-width: 420px; width: 100%; }
+  .search-wrap input {
+    width: 100%; padding: 12px 16px 12px 40px; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: #fff; font-size: 14px; outline: none; transition: border-color .15s ease;
+  }
+  .search-wrap input:focus { border-color: rgba(245,158,11,0.55); }
+  .search-wrap input::placeholder { color: #71717a; }
+  .search-icon {
+    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+    color: #71717a; font-size: 15px; pointer-events: none;
+  }
+  .genre-chips {
+    display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px;
+    scrollbar-width: none; -ms-overflow-style: none;
+  }
+  .genre-chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex-shrink: 0; padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    cursor: pointer; transition: all .15s ease;
+  }
+  .chip:hover { color: #fff; border-color: rgba(245,158,11,0.35); }
+  .chip.active {
+    background: linear-gradient(135deg, #f59e0b, #facc15); color: #09090b; border-color: transparent;
+  }
+  .load-more-wrap {
+    margin-top: 28px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .catalog-count { font-size: 12px; color: var(--muted); }
 `;
 
 export function renderLandingPageHtml(dramas: LandingDrama[]): string {
+    const INITIAL_BATCH = 20;
     const heroDrama = dramas[0];
-    const dramaCardsHtml = dramas
+    const totalCount = dramas.length;
+
+    // Extract top 10 genres dynamically from active catalog
+    const genreCounts = new Map<string, number>();
+    for (const d of dramas) {
+        for (const g of d.genres || []) {
+            const clean = String(g || '').trim();
+            if (clean) genreCounts.set(clean, (genreCounts.get(clean) || 0) + 1);
+        }
+    }
+    const topGenres = Array.from(genreCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([g]) => g);
+
+    const genreChipsHtml = [
+        `<button type="button" class="chip active" data-genre="" onclick="setGenreFilter(this)">Semua (${totalCount})</button>`,
+        ...topGenres.map(
+            (g) =>
+                `<button type="button" class="chip" data-genre="${escapeHtml(g)}" onclick="setGenreFilter(this)">${escapeHtml(g)}</button>`
+        ),
+    ].join('');
+
+    const initialDramas = dramas.slice(0, INITIAL_BATCH);
+    const dramaCardsHtml = initialDramas
         .map((d, idx) => {
             const safeTitle = escapeHtml(d.title);
             const safeCover = escapeHtml(d.cover);
@@ -352,7 +412,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
               <div class="drama-poster">
                 ${d.cover ? `<img src="${safeCover}" alt="${safeTitle}" loading="lazy" referrerpolicy="no-referrer" />` : ''}
                 <div class="drama-grad"></div>
-                <span class="drama-rank">BARU</span>
+                ${idx < 12 ? '<span class="drama-rank">BARU</span>' : ''}
                 <span class="drama-ep">${d.totalEpisodes || 0} Eps</span>
                 <div class="drama-info">
                   <h3>${safeTitle}</h3>
@@ -366,14 +426,25 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
         })
         .join('');
 
+    const catalogPayload = safeJsonForScript(
+        dramas.map((d) => ({
+            id: d.id,
+            title: d.title,
+            cover: d.cover,
+            eps: d.totalEpisodes || 0,
+            views: d.views || 0,
+            genres: d.genres || [],
+        }))
+    );
+
     return `<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KingShort — Nonton Drama Pendek HD Subtitle Indonesia</title>
-  <meta name="description" content="Tonton 10 episode pertama gratis langsung di web! Ratusan drama pendek vertikal HD Subtitle Indonesia di KingShort." />
-  <meta property="og:title" content="KingShort — Drama Pendek Seru dalam Genggaman" />
+  <title>KingShort — Nonton ${totalCount}+ Drama Pendek HD Subtitle Indonesia</title>
+  <meta name="description" content="Tonton 10 episode pertama gratis langsung di web! ${totalCount}+ drama pendek vertikal HD Subtitle Indonesia di KingShort." />
+  <meta property="og:title" content="KingShort — ${totalCount}+ Drama Pendek Seru dalam Genggaman" />
   <meta property="og:description" content="Tonton 10 episode pertama gratis di web, lalu lanjutkan sampai tamat di aplikasi KingShort!" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://shortlovers.id/" />
@@ -390,7 +461,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
         <span>KingShort</span>
       </a>
       <nav class="nav-links">
-        <a href="#terbaru">Drama Terbaru</a>
+        <a href="#terbaru">Katalog (${totalCount}+)</a>
         <a href="#keunggulan">Keunggulan</a>
         <a href="#faq">FAQ</a>
         <a href="/privacy">Privasi</a>
@@ -405,17 +476,17 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <div class="pill">✦ Gratis Nonton Episode 1–10 Langsung di Web</div>
+          <div class="pill">✦ ${totalCount}+ Drama Pendek Aktif · Gratis Ep 1–10 di Web</div>
           <h1>Drama Pendek Seru <span>dalam Genggaman</span></h1>
           <p class="lead">
-            Nikmati ratusan cerita romantis, CEO, pembalasan dendam, hingga fantasi dalam format vertikal HD 1–2 menit per episode — lengkap dengan Subtitle Indonesia.
+            Nikmati ${totalCount}+ cerita romantis, CEO, pembalasan dendam, hingga fantasi dalam format vertikal HD 1–2 menit per episode — lengkap dengan Subtitle Indonesia.
           </p>
           <div class="hero-cta">
             <a href="${PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer" class="btn-gold">
               ▶ Download di Google Play
             </a>
             <a href="#terbaru" class="btn-ghost">
-              Tonton Gratis Sekarang ↓
+              Jelajahi ${totalCount}+ Drama ↓
             </a>
           </div>
           <div class="qr-card">
@@ -454,15 +525,34 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
       <div class="container">
         <div class="sec-head">
           <div>
-            <h2>Drama Terbaru Pilihan</h2>
-            <p>Rilis terbaru di KingShort — tonton Episode 1 sampai 10 gratis di web, lanjutkan sampai tamat di aplikasi!</p>
+            <h2>Katalog Drama Terbaru (${totalCount}+ Judul)</h2>
+            <p>Cari judul favoritmu — tonton Episode 1 sampai 10 gratis di web, lanjutkan sampai tamat di aplikasi!</p>
           </div>
           <a href="${PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">
-            Lihat Semua di Aplikasi →
+            Buka di Google Play →
           </a>
         </div>
-        <div class="drama-grid">
+
+        <!-- Instant Search & Genre Filter -->
+        <div class="catalog-bar">
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input id="catalogSearch" type="search" placeholder="Cari judul drama... (misal: CEO, Menantu, Balas Dendam)" oninput="onSearchInput(this.value)" />
+          </div>
+          <div class="genre-chips" id="genreChips">
+            ${genreChipsHtml}
+          </div>
+        </div>
+
+        <div id="dramaGrid" class="drama-grid">
           ${dramaCardsHtml || '<p style="color:var(--muted)">Katalog drama sedang dimuat...</p>'}
+        </div>
+
+        <div class="load-more-wrap">
+          <span id="catalogCount" class="catalog-count">Menampilkan ${Math.min(INITIAL_BATCH, totalCount)} dari ${totalCount} drama</span>
+          <button type="button" id="loadMoreBtn" class="btn-ghost" onclick="loadMoreDramas()" style="${totalCount <= INITIAL_BATCH ? 'display:none;' : ''}">
+            Muat Lebih Banyak Drama (+20)
+          </button>
         </div>
       </div>
     </section>
@@ -553,6 +643,91 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
       </div>
     </div>
   </footer>
+
+  <script>
+    var ALL_DRAMAS = ${catalogPayload};
+    var BATCH_SIZE = ${INITIAL_BATCH};
+    var FREE_MAX = ${FREE_WEB_EPISODE_LIMIT};
+    var activeGenre = '';
+    var searchQuery = '';
+    var visibleCount = BATCH_SIZE;
+
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function fmtViews(v) {
+      if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+      if (v >= 1000) return (v / 1000).toFixed(1) + 'K';
+      return String(v || 0);
+    }
+
+    function getFiltered() {
+      var q = searchQuery.trim().toLowerCase();
+      return ALL_DRAMAS.filter(function(d) {
+        if (activeGenre && (!d.genres || d.genres.indexOf(activeGenre) === -1)) return false;
+        if (q && d.title.toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+    }
+
+    function renderCatalog() {
+      var list = getFiltered();
+      var slice = list.slice(0, visibleCount);
+      var grid = document.getElementById('dramaGrid');
+      var countEl = document.getElementById('catalogCount');
+      var btn = document.getElementById('loadMoreBtn');
+
+      if (!slice.length) {
+        grid.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:var(--muted);padding:32px 0;">Tidak ada drama yang cocok dengan pencarianmu.</p>';
+      } else {
+        grid.innerHTML = slice.map(function(d, idx) {
+          var freeEp = Math.min(d.eps || FREE_MAX, FREE_MAX);
+          var badge = (!activeGenre && !searchQuery && idx < 12) ? '<span class="drama-rank">BARU</span>' : '';
+          var img = d.cover ? '<img src="' + esc(d.cover) + '" alt="' + esc(d.title) + '" loading="lazy" referrerpolicy="no-referrer" />' : '';
+          return '<a class="drama-card" href="/drama/' + encodeURIComponent(d.id) + '">' +
+            '<div class="drama-poster">' + img +
+              '<div class="drama-grad"></div>' + badge +
+              '<span class="drama-ep">' + (d.eps || 0) + ' Eps</span>' +
+              '<div class="drama-info">' +
+                '<h3>' + esc(d.title) + '</h3>' +
+                '<div class="drama-stats"><span>👁 ' + fmtViews(d.views) + '</span><span style="color:#fbbf24;font-weight:700;">▶ Ep 1–' + freeEp + ' Gratis</span></div>' +
+              '</div>' +
+            '</div></a>';
+        }).join('');
+      }
+
+      if (countEl) countEl.textContent = 'Menampilkan ' + slice.length + ' dari ' + list.length + ' drama';
+      if (btn) {
+        var remaining = list.length - slice.length;
+        if (remaining > 0) {
+          btn.style.display = 'inline-flex';
+          btn.textContent = 'Muat Lebih Banyak Drama (+' + Math.min(BATCH_SIZE, remaining) + ')';
+        } else {
+          btn.style.display = 'none';
+        }
+      }
+    }
+
+    function onSearchInput(val) {
+      searchQuery = val || '';
+      visibleCount = BATCH_SIZE;
+      renderCatalog();
+    }
+
+    function setGenreFilter(btn) {
+      activeGenre = btn.getAttribute('data-genre') || '';
+      visibleCount = BATCH_SIZE;
+      var chips = document.querySelectorAll('#genreChips .chip');
+      for (var i = 0; i < chips.length; i++) chips[i].classList.remove('active');
+      btn.classList.add('active');
+      renderCatalog();
+    }
+
+    function loadMoreDramas() {
+      visibleCount += BATCH_SIZE;
+      renderCatalog();
+    }
+  </script>
 </body>
 </html>`;
 }

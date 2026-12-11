@@ -28,7 +28,7 @@ import {
     type LandingDrama,
     type WebEpisodeItem,
 } from './landing';
-import { getDb } from './db';
+import { getDb, parseJsonArray } from './db';
 import { dramas, episodes } from './db/schema';
 import { eq, desc, asc, and, lte } from 'drizzle-orm';
 
@@ -143,17 +143,19 @@ app.get('/', async (c) => {
                 .from(dramas)
                 .where(eq(dramas.isActive, true))
                 .orderBy(desc(dramas.createdAt))
-                .limit(12);
+                .limit(300);
 
             landingDramas = topDramas.map((d) => ({
                 id: d.id,
                 title: d.title,
-                description: d.description || '',
-                cover: d.cover || '',
+                description: '',
+                cover: d.cover && d.cover.startsWith('/api/uploads')
+                    ? `https://admin.shortlovers.id${d.cover}`
+                    : (d.cover || ''),
                 totalEpisodes: d.totalEpisodes || 0,
                 views: d.views || 0,
                 rating: Number(d.rating || 0),
-                genres: Array.isArray(d.genres) ? (d.genres as string[]) : [],
+                genres: parseJsonArray(d.genres),
             }));
         } catch (err) {
             console.error('Landing dramas fetch error:', err);
