@@ -21,10 +21,16 @@ import adminRoute from './routes/admin';
 import webhooksRoute from './routes/webhooks';
 import { serverEnv } from './env';
 import { privacyPolicyHtml, deleteAccountHtml } from './pages';
-import { renderLandingPageHtml, renderDramaSharePageHtml, type LandingDrama } from './landing';
+import {
+    renderLandingPageHtml,
+    renderDramaSharePageHtml,
+    FREE_WEB_EPISODE_LIMIT,
+    type LandingDrama,
+    type WebEpisodeItem,
+} from './landing';
 import { getDb } from './db';
 import { dramas, episodes } from './db/schema';
-import { eq, desc, and, inArray } from 'drizzle-orm';
+import { eq, desc, asc, and, lte } from 'drizzle-orm';
 
 // Inject env as fake Cloudflare Bindings so all routes work unchanged
 type VpsEnv = {
@@ -139,18 +145,6 @@ app.get('/', async (c) => {
                 .orderBy(desc(dramas.views))
                 .limit(12);
 
-            const dramaIds = topDramas.map((d) => d.id);
-            const ep1Map = new Map<string, string>();
-            if (dramaIds.length > 0) {
-                const ep1Rows = await db
-                    .select({ dramaId: episodes.dramaId, videoUrl: episodes.videoUrl })
-                    .from(episodes)
-                    .where(and(inArray(episodes.dramaId, dramaIds), eq(episodes.episodeNumber, 1)));
-                for (const row of ep1Rows) {
-                    if (row.dramaId && row.videoUrl) ep1Map.set(row.dramaId, row.videoUrl);
-                }
-            }
-
             landingDramas = topDramas.map((d) => ({
                 id: d.id,
                 title: d.title,
@@ -160,7 +154,6 @@ app.get('/', async (c) => {
                 views: d.views || 0,
                 rating: Number(d.rating || 0),
                 genres: Array.isArray(d.genres) ? (d.genres as string[]) : [],
-                ep1VideoUrl: ep1Map.get(d.id) || null,
             }));
         } catch (err) {
             console.error('Landing dramas fetch error:', err);
@@ -178,7 +171,8 @@ app.get('/', async (c) => {
     });
 });
 
-// Dynamic Drama Share & Deep Link Page (https://shortlovers.id/drama/:id)
+// Dynamic Drama Watch & Share Page (https://shortlovers.id/drama/:id)
+// Strictly serves ONLY episodes 1..10 video URLs; Ep 11+ are gated behind Play Store download.
 app.get('/drama/:id', async (c) => {
     const id = c.req.param('id');
     try {
@@ -195,31 +189,51 @@ app.get('/drama/:id', async (c) => {
                 genres: dramas.genres,
             })
             .from(dramas)
-            .where(eq(dramas.id, id))
+            .where(and(eq(dramas.id, id), eq(dramas.isActive, true)))
             .limit(1);
 
         const d = rows[0];
         if (!d) return c.redirect('/');
 
-        const ep1 = await db
-            .select({ videoUrl: episodes.videoUrl })
+        const epRows = await db
+            .select({
+                episodeNumber: episodes.episodeNumber,
+                title: episodes.title,
+                videoUrl: episodes.videoUrl,
+            })
             .from(episodes)
-            .where(and(eq(episodes.dramaId, d.id), eq(episodes.episodeNumber, 1)))
-            .limit(1);
+            .where(
+                and(
+                    eq(episodes.dramaId, d.id),
+                    eq(episodes.isActive, true),
+                    lte(episodes.episodeNumber, FREE_WEB_EPISODE_LIMIT)
+                )
+            )
+            .orderBy(asc(episodes.episodeNumber));
+
+        const freeEpisodes: WebEpisodeItem[] = epRows
+            .filter((e) => Boolean(e.videoUrl))
+            .map((e) => ({
+                episodeNumber: e.episodeNumber,
+                title: e.title || `Episode ${e.episodeNumber}`,
+                videoUrl: e.videoUrl as string,
+            }));
 
         c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=60');
         return c.html(
-            renderDramaSharePageHtml({
-                id: d.id,
-                title: d.title,
-                description: d.description || '',
-                cover: d.cover || '',
-                totalEpisodes: d.totalEpisodes || 0,
-                views: d.views || 0,
-                rating: Number(d.rating || 0),
-                genres: Array.isArray(d.genres) ? (d.genres as string[]) : [],
-                ep1VideoUrl: ep1[0]?.videoUrl || null,
-            })
+            renderDramaSharePageHtml(
+                {
+                    id: d.id,
+                    title: d.title,
+                    description: d.description || '',
+                    cover: d.cover || '',
+                    totalEpisodes: d.totalEpisodes || 0,
+                    views: d.views || 0,
+                    rating: Number(d.rating || 0),
+                    genres: Array.isArray(d.genres) ? (d.genres as string[]) : [],
+                },
+                freeEpisodes
+            )
         );
     } catch (err) {
         console.error('Drama share page error:', err);
