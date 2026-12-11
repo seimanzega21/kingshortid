@@ -504,37 +504,35 @@ export default function DramaDetailPage() {
                 </button>
                 <div className="flex items-center gap-2 flex-wrap">
                     {!isEditing && drama && (
+                        <button
+                            onClick={toggleActive}
+                            className={`flex items-center gap-1.5 px-3 md:px-4 py-2 text-xs md:text-sm font-semibold rounded-xl transition-colors border cursor-pointer ${drama.isActive ? 'bg-zinc-900 text-zinc-200 border-white/[0.08] hover:bg-zinc-800' : 'bg-emerald-600 text-white border-emerald-500 hover:bg-emerald-700'}`}
+                        >
+                            {drama.isActive ? <ToggleRight size={16} className="text-emerald-400" /> : <ToggleLeft size={16} />}
+                            {drama.isActive ? 'Sedang Tayang' : 'Tayangkan Drama'}
+                        </button>
+                    )}
+                    {isEditing ? (
                         <>
                             <button
                                 onClick={handleDeleteSubtitles}
                                 disabled={isDeletingSubtitles}
-                                className="flex items-center gap-1.5 px-3 md:px-4 py-2 text-xs md:text-sm font-semibold rounded-lg transition-colors border bg-rose-950/40 text-rose-300 border-rose-800/60 hover:bg-rose-900/50 hover:text-rose-200 cursor-pointer"
+                                className="flex items-center gap-1.5 px-3 md:px-4 py-2 text-xs md:text-sm font-semibold rounded-xl transition-colors border bg-rose-950/40 text-rose-300 border-rose-800/60 hover:bg-rose-900/50 hover:text-rose-200 cursor-pointer"
                                 title="Hapus semua relasi subtitle .vtt jika video sudah memiliki hardsub bawaan agar tidak tampil dobel di mobile"
                             >
-                                {isDeletingSubtitles ? <Loader2 size={16} className="animate-spin" /> : <Languages size={16} className="text-rose-400" />}
+                                {isDeletingSubtitles ? <Loader2 size={15} className="animate-spin" /> : <Languages size={15} className="text-rose-400" />}
                                 Hapus Subtitle (.VTT)
                             </button>
-                            <button
-                                onClick={toggleActive}
-                                className={`flex items-center gap-1.5 px-3 md:px-4 py-2 text-xs md:text-sm font-semibold rounded-lg transition-colors border ${drama.isActive ? 'bg-zinc-800 text-zinc-300 border-zinc-700 hover:bg-zinc-700' : 'bg-emerald-600 text-white border-emerald-500 hover:bg-emerald-700'}`}
-                            >
-                                {drama.isActive ? <ToggleRight size={16} className="text-emerald-400" /> : <ToggleLeft size={16} />}
-                                {drama.isActive ? 'Sedang Tayang' : 'Tayangkan Drama'}
-                            </button>
-                        </>
-                    )}
-                    {isEditing ? (
-                        <>
-                            <button onClick={() => { setIsEditing(false); resetCoverState(); setEpisodesToDelete([]); fetchData(); }} className="px-3 md:px-4 py-2 text-xs md:text-sm text-zinc-400 border border-zinc-700 rounded-lg hover:bg-zinc-800">
+                            <button onClick={() => { setIsEditing(false); resetCoverState(); setEpisodesToDelete([]); fetchData(); }} className="px-3 md:px-4 py-2 text-xs md:text-sm text-zinc-300 border border-white/[0.1] rounded-xl hover:bg-white/[0.06] cursor-pointer">
                                 Batal
                             </button>
-                            <button onClick={handleSave} disabled={isSaving} className="flex items-center gap-1.5 md:gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 md:px-5 py-2 rounded-lg font-semibold text-xs md:text-sm">
+                            <button onClick={handleSave} disabled={isSaving} className="flex items-center gap-1.5 md:gap-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black px-4 md:px-5 py-2 rounded-xl font-bold text-xs md:text-sm shadow-lg shadow-amber-500/20 cursor-pointer">
                                 {isSaving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
                                 Simpan
                             </button>
                         </>
                     ) : (
-                        <button onClick={() => setIsEditing(true)} className="px-3 md:px-4 py-2 text-xs md:text-sm text-zinc-300 bg-zinc-800 hover:bg-zinc-700 hover:text-white border border-zinc-700 rounded-lg font-semibold">
+                        <button onClick={() => setIsEditing(true)} className="px-3 md:px-4 py-2 text-xs md:text-sm text-zinc-200 bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-white/[0.1] rounded-xl font-semibold cursor-pointer">
                             Edit Data
                         </button>
                     )}
