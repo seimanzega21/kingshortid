@@ -25,7 +25,8 @@ export interface WebEpisodeItem {
 }
 
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=id.kingshort.mobile';
-const QR_IMAGE_URL = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&bgcolor=0c0c0f&color=f59e0b&margin=6&data=${encodeURIComponent(PLAY_STORE_URL)}`;
+const BRAND_LOGO_URL = 'https://admin.shortlovers.id/favicon.png';
+const QR_IMAGE_URL = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&bgcolor=0a1930&color=38bdf8&margin=6&data=${encodeURIComponent(PLAY_STORE_URL)}`;
 
 function escapeHtml(str: string): string {
     return String(str || '')
@@ -51,20 +52,24 @@ function formatViews(v: number): string {
 
 const SHARED_STYLES = `
   :root {
-    --bg: #09090b;
-    --surface: #111115;
-    --surface-2: #17171d;
-    --border: rgba(255,255,255,0.08);
+    --bg: #051020;
+    --bg-deep: #07162b;
+    --surface: #0b1c36;
+    --surface-2: #102546;
+    --border: rgba(125,211,252,0.14);
+    --sky: #0ea5e9;
+    --sky-light: #38bdf8;
+    --sky-pale: #7dd3fc;
     --gold: #f59e0b;
     --gold-light: #fbbf24;
-    --text: #fafafa;
-    --muted: #a1a1aa;
+    --text: #f8fafc;
+    --muted: #94a3b8;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; color-scheme: dark; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background: var(--bg);
+    background: linear-gradient(180deg, #071830 0%, #051020 45%, #040d1a 100%);
     color: var(--text);
     line-height: 1.6;
     overflow-x: hidden;
@@ -76,53 +81,52 @@ const SHARED_STYLES = `
   .glow-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
   .glow-bg::before {
     content: ""; position: absolute; top: -180px; left: -120px;
-    width: 520px; height: 520px; border-radius: 999px;
-    background: radial-gradient(circle, rgba(245,158,11,0.14), transparent 70%);
-    filter: blur(40px);
+    width: 600px; height: 600px; border-radius: 999px;
+    background: radial-gradient(circle, rgba(14,165,233,0.22), transparent 68%);
+    filter: blur(44px);
   }
   .glow-bg::after {
     content: ""; position: absolute; bottom: -200px; right: -120px;
-    width: 520px; height: 520px; border-radius: 999px;
-    background: radial-gradient(circle, rgba(234,179,8,0.09), transparent 70%);
-    filter: blur(40px);
+    width: 580px; height: 580px; border-radius: 999px;
+    background: radial-gradient(circle, rgba(56,189,248,0.15), transparent 68%);
+    filter: blur(44px);
   }
 
   /* Navbar */
   .nav {
     position: sticky; top: 0; z-index: 40;
-    background: rgba(9,9,11,0.86); backdrop-filter: blur(18px);
+    background: rgba(5,16,32,0.82); backdrop-filter: blur(18px);
     border-bottom: 1px solid var(--border);
   }
-  .nav-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
-  .brand-badge {
-    width: 34px; height: 34px; border-radius: 10px;
-    background: linear-gradient(135deg, #f59e0b, #eab308);
-    color: #09090b; display: flex; align-items: center; justify-content: center;
-    font-weight: 900; font-size: 17px; box-shadow: 0 6px 20px rgba(245,158,11,0.3);
+  .nav-inner { height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; letter-spacing: -0.02em; }
+  .brand-logo {
+    width: 36px; height: 36px; border-radius: 10px; object-fit: cover;
+    border: 1px solid rgba(56,189,248,0.35);
+    box-shadow: 0 6px 20px rgba(14,165,233,0.28);
   }
   .nav-links { display: none; gap: 26px; font-size: 14px; color: var(--muted); font-weight: 500; }
-  .nav-links a:hover { color: var(--gold-light); }
+  .nav-links a:hover { color: var(--sky-light); }
   @media (min-width: 768px) { .nav-links { display: flex; } }
 
   /* Buttons */
   .btn-gold {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    background: linear-gradient(135deg, #f59e0b, #facc15);
-    color: #09090b; font-weight: 800; font-size: 14px;
-    padding: 11px 20px; border-radius: 12px; border: none; cursor: pointer;
-    box-shadow: 0 10px 28px rgba(245,158,11,0.26);
-    transition: transform .15s ease, filter .15s ease;
+    background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 55%, #38bdf8 100%);
+    color: #ffffff; font-weight: 800; font-size: 14px;
+    padding: 11px 22px; border-radius: 12px; border: 1px solid rgba(125,211,252,0.35); cursor: pointer;
+    box-shadow: 0 10px 28px rgba(14,165,233,0.35);
+    transition: transform .15s ease, filter .15s ease, box-shadow .15s ease;
   }
-  .btn-gold:hover { transform: translateY(-1px); filter: brightness(1.06); }
+  .btn-gold:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 14px 32px rgba(14,165,233,0.45); }
   .btn-gold:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
   .btn-ghost {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    background: rgba(255,255,255,0.05); color: #fff; font-weight: 600; font-size: 14px;
-    padding: 11px 18px; border-radius: 12px; border: 1px solid var(--border); cursor: pointer;
+    background: rgba(56,189,248,0.08); color: #e0f2fe; font-weight: 600; font-size: 14px;
+    padding: 11px 18px; border-radius: 12px; border: 1px solid rgba(125,211,252,0.2); cursor: pointer;
     transition: background .15s ease, border-color .15s ease;
   }
-  .btn-ghost:hover { background: rgba(255,255,255,0.1); border-color: rgba(245,158,11,0.35); }
+  .btn-ghost:hover { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.45); }
   .btn-ghost:disabled { opacity: 0.35; cursor: not-allowed; }
 
   /* Hero */
@@ -133,26 +137,27 @@ const SHARED_STYLES = `
   .pill {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    background: rgba(245,158,11,0.12); color: var(--gold-light);
-    border: 1px solid rgba(245,158,11,0.28); margin-bottom: 18px;
+    background: rgba(14,165,233,0.14); color: var(--sky-pale);
+    border: 1px solid rgba(56,189,248,0.32); margin-bottom: 18px;
   }
   .hero h1 {
     font-size: clamp(30px, 5vw, 52px); font-weight: 900; line-height: 1.08;
     letter-spacing: -0.03em; margin-bottom: 16px;
   }
   .hero h1 span {
-    background: linear-gradient(135deg, #fde68a, #f59e0b);
+    background: linear-gradient(135deg, #bae6fd, #38bdf8, #0ea5e9);
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
   }
   .hero p.lead { font-size: 15px; color: var(--muted); max-width: 520px; margin-bottom: 26px; }
   .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .qr-card {
     display: none; align-items: center; gap: 14px; margin-top: 26px;
-    background: var(--surface); border: 1px solid var(--border);
+    background: rgba(11,28,54,0.85); border: 1px solid var(--border);
     padding: 12px 16px; border-radius: 16px; width: fit-content;
+    backdrop-filter: blur(12px);
   }
   @media (min-width: 960px) { .qr-card { display: flex; } }
-  .qr-card img { width: 74px; height: 74px; border-radius: 10px; border: 1px solid rgba(245,158,11,0.25); }
+  .qr-card img { width: 74px; height: 74px; border-radius: 10px; border: 1px solid rgba(56,189,248,0.3); }
   .qr-card .qr-title { font-size: 13px; font-weight: 700; color: #fff; }
   .qr-card .qr-sub { font-size: 12px; color: var(--muted); }
 
@@ -160,22 +165,22 @@ const SHARED_STYLES = `
   .phone-wrap { display: flex; justify-content: center; }
   .phone-frame {
     width: 268px; aspect-ratio: 9 / 17.5; border-radius: 36px;
-    background: #0c0c0f; padding: 10px;
-    border: 2px solid rgba(245,158,11,0.3);
-    box-shadow: 0 30px 80px rgba(0,0,0,0.85), 0 0 60px rgba(245,158,11,0.12);
+    background: #071427; padding: 10px;
+    border: 2px solid rgba(56,189,248,0.38);
+    box-shadow: 0 30px 80px rgba(2,8,20,0.9), 0 0 65px rgba(14,165,233,0.22);
   }
   @media (min-width: 640px) { .phone-frame { width: 292px; } }
-  .phone-screen { width: 100%; height: 100%; border-radius: 26px; overflow: hidden; position: relative; background: #141418; }
+  .phone-screen { width: 100%; height: 100%; border-radius: 26px; overflow: hidden; position: relative; background: #0b1c36; }
   .phone-screen img { width: 100%; height: 100%; object-fit: cover; }
   .phone-overlay {
     position: absolute; inset: 0;
-    background: linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.35) 100%);
+    background: linear-gradient(to top, rgba(4,13,26,0.96) 0%, rgba(4,13,26,0.22) 50%, rgba(4,13,26,0.35) 100%);
     display: flex; flex-direction: column; justify-content: space-between; padding: 18px 16px;
   }
   .phone-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; }
-  .phone-tag { background: rgba(245,158,11,0.92); color: #09090b; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+  .phone-tag { background: linear-gradient(135deg, #0ea5e9, #38bdf8); color: #ffffff; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; }
   .phone-title { font-size: 17px; font-weight: 800; line-height: 1.25; margin-bottom: 6px; }
-  .phone-meta { font-size: 12px; color: #d4d4d8; margin-bottom: 12px; }
+  .phone-meta { font-size: 12px; color: #cbd5e1; margin-bottom: 12px; }
 
   /* Sections */
   section.block { position: relative; z-index: 1; padding: 52px 0; }
@@ -190,26 +195,26 @@ const SHARED_STYLES = `
   .drama-card {
     position: relative; border-radius: 16px; overflow: hidden;
     background: var(--surface); border: 1px solid var(--border);
-    transition: transform .2s ease, border-color .2s ease; display: block;
+    transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; display: block;
   }
-  .drama-card:hover { transform: translateY(-4px); border-color: rgba(245,158,11,0.45); }
-  .drama-poster { position: relative; aspect-ratio: 2 / 3; background: #18181b; overflow: hidden; }
+  .drama-card:hover { transform: translateY(-4px); border-color: rgba(56,189,248,0.55); box-shadow: 0 14px 36px rgba(14,165,233,0.18); }
+  .drama-poster { position: relative; aspect-ratio: 2 / 3; background: #0c1f3a; overflow: hidden; }
   .drama-poster img { width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
   .drama-card:hover .drama-poster img { transform: scale(1.06); }
   .drama-rank {
     position: absolute; top: 10px; left: 10px;
-    background: rgba(9,9,11,0.82); backdrop-filter: blur(8px);
-    border: 1px solid rgba(245,158,11,0.35); color: var(--gold-light);
-    font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 8px;
+    background: rgba(5,16,32,0.84); backdrop-filter: blur(8px);
+    border: 1px solid rgba(251,191,36,0.45); color: var(--gold-light);
+    font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 8px;
   }
   .drama-ep {
     position: absolute; top: 10px; right: 10px;
-    background: rgba(9,9,11,0.78); color: #e4e4e7;
+    background: rgba(5,16,32,0.8); color: #e0f2fe;
     font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 8px;
   }
   .drama-grad {
     position: absolute; inset: 0;
-    background: linear-gradient(to top, rgba(9,9,11,0.96) 0%, rgba(9,9,11,0.2) 45%, transparent 100%);
+    background: linear-gradient(to top, rgba(4,13,26,0.97) 0%, rgba(4,13,26,0.22) 45%, transparent 100%);
   }
   .drama-info { position: absolute; left: 12px; right: 12px; bottom: 12px; }
   .drama-info h3 {
@@ -222,10 +227,10 @@ const SHARED_STYLES = `
   .feat-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
   @media (min-width: 640px) { .feat-grid { grid-template-columns: repeat(2, 1fr); } }
   @media (min-width: 1024px) { .feat-grid { grid-template-columns: repeat(4, 1fr); } }
-  .feat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 24px; }
+  .feat-card { background: rgba(11,28,54,0.75); border: 1px solid var(--border); border-radius: 18px; padding: 24px; }
   .feat-icon {
     width: 44px; height: 44px; border-radius: 12px;
-    background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.25);
+    background: rgba(14,165,233,0.14); border: 1px solid rgba(56,189,248,0.28);
     display: flex; align-items: center; justify-content: center; font-size: 20px; margin-bottom: 16px;
   }
   .feat-card h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
@@ -233,21 +238,22 @@ const SHARED_STYLES = `
 
   /* FAQ */
   .faq-list { display: grid; gap: 12px; max-width: 820px; }
-  details.faq { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; }
+  details.faq { background: rgba(11,28,54,0.75); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; }
   details.faq summary { font-weight: 700; font-size: 15px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; }
-  details.faq summary::after { content: "+"; color: var(--gold); font-size: 20px; font-weight: 400; }
+  details.faq summary::after { content: "+"; color: var(--sky-light); font-size: 20px; font-weight: 400; }
   details.faq[open] summary::after { content: "−"; }
   details.faq p { margin-top: 10px; font-size: 14px; color: var(--muted); }
 
   /* CTA Banner */
   .cta-box {
-    background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(17,17,21,0.95));
-    border: 1px solid rgba(245,158,11,0.3); border-radius: 24px;
+    background: linear-gradient(135deg, rgba(14,165,233,0.2), rgba(11,28,54,0.92));
+    border: 1px solid rgba(56,189,248,0.34); border-radius: 24px;
     padding: 36px 24px; text-align: center;
+    box-shadow: 0 20px 60px rgba(14,165,233,0.12);
   }
   @media (min-width: 768px) { .cta-box { padding: 52px 40px; } }
   .cta-box h2 { font-size: clamp(24px, 3.5vw, 36px); font-weight: 900; margin-bottom: 12px; }
-  .cta-box p { color: var(--muted); max-width: 540px; margin: 0 auto 24px; font-size: 15px; }
+  .cta-box p { color: #cbd5e1; max-width: 540px; margin: 0 auto 24px; font-size: 15px; }
 
   /* Footer */
   footer {
@@ -256,7 +262,7 @@ const SHARED_STYLES = `
   }
   .foot-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
   .foot-links { display: flex; flex-wrap: wrap; gap: 20px; }
-  .foot-links a:hover { color: var(--gold-light); }
+  .foot-links a:hover { color: var(--sky-light); }
 
   /* === WATCH PAGE (/drama/:id) === */
   .watch-wrap { position: relative; z-index: 1; padding: 20px 0 48px; }
@@ -268,8 +274,8 @@ const SHARED_STYLES = `
     position: relative; width: 100%; max-width: 420px; margin: 0 auto;
     aspect-ratio: 9 / 16; max-height: 80dvh;
     background: #000; border-radius: 22px; overflow: hidden;
-    border: 1px solid rgba(255,255,255,0.12);
-    box-shadow: 0 28px 80px rgba(0,0,0,0.85);
+    border: 1px solid rgba(56,189,248,0.25);
+    box-shadow: 0 28px 80px rgba(2,8,20,0.9);
   }
   .theater video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
 
@@ -278,39 +284,39 @@ const SHARED_STYLES = `
     position: absolute; inset: 0; z-index: 20;
     display: none; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: 24px;
-    background: rgba(9,9,11,0.88); backdrop-filter: blur(14px);
+    background: rgba(5,16,32,0.9); backdrop-filter: blur(14px);
   }
   .lock-overlay.show { display: flex; }
   .lock-icon {
     width: 60px; height: 60px; border-radius: 18px;
-    background: linear-gradient(135deg, rgba(245,158,11,0.22), rgba(234,179,8,0.08));
-    border: 1px solid rgba(245,158,11,0.45);
+    background: linear-gradient(135deg, rgba(14,165,233,0.25), rgba(56,189,248,0.1));
+    border: 1px solid rgba(56,189,248,0.45);
     display: flex; align-items: center; justify-content: center;
     font-size: 28px; margin-bottom: 16px;
-    box-shadow: 0 12px 32px rgba(245,158,11,0.2);
+    box-shadow: 0 12px 32px rgba(14,165,233,0.25);
   }
   .lock-overlay h3 { font-size: 20px; font-weight: 900; line-height: 1.25; margin-bottom: 8px; }
-  .lock-overlay p { font-size: 13px; color: #d4d4d8; max-width: 300px; margin-bottom: 18px; }
+  .lock-overlay p { font-size: 13px; color: #cbd5e1; max-width: 300px; margin-bottom: 18px; }
   .lock-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 280px; }
   .lock-qr { display: none; margin-top: 16px; }
-  @media (min-width: 900px) { .lock-qr { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); padding: 8px 12px; border-radius: 12px; } }
+  @media (min-width: 900px) { .lock-qr { display: flex; align-items: center; gap: 10px; background: rgba(56,189,248,0.06); border: 1px solid var(--border); padding: 8px 12px; border-radius: 12px; } }
   .lock-qr img { width: 56px; height: 56px; border-radius: 8px; }
   .lock-qr span { font-size: 11px; color: var(--muted); text-align: left; line-height: 1.35; }
 
   .panel-card {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 20px; padding: 20px;
+    background: rgba(11,28,54,0.78); border: 1px solid var(--border);
+    border-radius: 20px; padding: 20px; backdrop-filter: blur(12px);
   }
   @media (min-width: 640px) { .panel-card { padding: 24px; } }
   .ep-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 0; padding: 14px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
   .ep-nav-btns { display: flex; gap: 8px; flex: 1; }
   .ep-nav-btns button { flex: 1; padding: 10px 14px; font-size: 13px; }
   .auto-next-lbl { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
-  .auto-next-lbl input { accent-color: var(--gold); width: 15px; height: 15px; }
+  .auto-next-lbl input { accent-color: var(--sky); width: 15px; height: 15px; }
 
   .ep-grid-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
   .ep-grid-head h4 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-  .ep-badge-free { font-size: 11px; font-weight: 700; color: #34d399; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.28); padding: 3px 9px; border-radius: 999px; }
+  .ep-badge-free { font-size: 11px; font-weight: 700; color: #38bdf8; background: rgba(14,165,233,0.14); border: 1px solid rgba(56,189,248,0.3); padding: 3px 10px; border-radius: 999px; }
 
   .ep-grid {
     display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
@@ -323,37 +329,35 @@ const SHARED_STYLES = `
   .ep-btn {
     position: relative; padding: 10px 4px; border-radius: 10px;
     font-size: 13px; font-weight: 700; cursor: pointer;
-    border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: #e4e4e7;
+    border: 1px solid var(--border); background: rgba(56,189,248,0.06); color: #e2e8f0;
     transition: all .15s ease; display: flex; align-items: center; justify-content: center; gap: 3px;
   }
-  .ep-btn:hover { background: rgba(255,255,255,0.1); border-color: rgba(245,158,11,0.35); }
+  .ep-btn:hover { background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.45); }
   .ep-btn.active {
-    background: linear-gradient(135deg, #f59e0b, #facc15); color: #09090b;
-    border-color: transparent; box-shadow: 0 6px 16px rgba(245,158,11,0.3);
+    background: linear-gradient(135deg, #0284c7, #0ea5e9, #38bdf8); color: #ffffff;
+    border-color: transparent; box-shadow: 0 6px 16px rgba(14,165,233,0.35);
   }
   .ep-btn.locked {
-    background: rgba(255,255,255,0.02); color: #71717a; border-color: rgba(255,255,255,0.05);
+    background: rgba(255,255,255,0.02); color: #64748b; border-color: rgba(125,211,252,0.08);
   }
   .ep-btn.locked:hover {
-    border-color: rgba(245,158,11,0.4); color: var(--gold-light);
+    border-color: rgba(56,189,248,0.45); color: var(--sky-light);
   }
   .ep-lock-mini { font-size: 10px; opacity: 0.85; }
 
   /* Catalog Filter & Search Bar */
-  .catalog-bar {
-    display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px;
-  }
-  .search-wrap { position: relative; max-width: 420px; width: 100%; }
+  .catalog-bar { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+  .search-wrap { position: relative; max-width: 440px; width: 100%; }
   .search-wrap input {
     width: 100%; padding: 12px 16px 12px 40px; border-radius: 14px;
-    background: var(--surface); border: 1px solid var(--border);
+    background: rgba(11,28,54,0.85); border: 1px solid var(--border);
     color: #fff; font-size: 14px; outline: none; transition: border-color .15s ease;
   }
-  .search-wrap input:focus { border-color: rgba(245,158,11,0.55); }
-  .search-wrap input::placeholder { color: #71717a; }
+  .search-wrap input:focus { border-color: rgba(56,189,248,0.65); }
+  .search-wrap input::placeholder { color: #64748b; }
   .search-icon {
     position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
-    color: #71717a; font-size: 15px; pointer-events: none;
+    color: #64748b; font-size: 15px; pointer-events: none;
   }
   .genre-chips {
     display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px;
@@ -362,16 +366,15 @@ const SHARED_STYLES = `
   .genre-chips::-webkit-scrollbar { display: none; }
   .chip {
     flex-shrink: 0; padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    background: rgba(11,28,54,0.85); border: 1px solid var(--border); color: var(--muted);
     cursor: pointer; transition: all .15s ease;
   }
-  .chip:hover { color: #fff; border-color: rgba(245,158,11,0.35); }
+  .chip:hover { color: #fff; border-color: rgba(56,189,248,0.45); }
   .chip.active {
-    background: linear-gradient(135deg, #f59e0b, #facc15); color: #09090b; border-color: transparent;
+    background: linear-gradient(135deg, #0284c7, #0ea5e9, #38bdf8); color: #ffffff; border-color: transparent;
+    box-shadow: 0 4px 14px rgba(14,165,233,0.32);
   }
-  .load-more-wrap {
-    margin-top: 28px; display: flex; flex-direction: column; align-items: center; gap: 10px;
-  }
+  .load-more-wrap { margin-top: 28px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .catalog-count { font-size: 12px; color: var(--muted); }
 `;
 
@@ -418,7 +421,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
                   <h3>${safeTitle}</h3>
                   <div class="drama-stats">
                     <span>👁 ${formatViews(d.views)}</span>
-                    <span style="color:#fbbf24;font-weight:700;">▶ Ep 1–${freeMax} Gratis</span>
+                    <span style="color:#38bdf8;font-weight:700;">▶ Ep 1–${freeMax} Gratis</span>
                   </div>
                 </div>
               </div>
@@ -442,6 +445,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="${BRAND_LOGO_URL}" type="image/png" />
   <title>KingShort — Nonton ${totalCount}+ Drama Pendek HD Subtitle Indonesia</title>
   <meta name="description" content="Tonton 10 episode pertama gratis langsung di web! ${totalCount}+ drama pendek vertikal HD Subtitle Indonesia di KingShort." />
   <meta property="og:title" content="KingShort — ${totalCount}+ Drama Pendek Seru dalam Genggaman" />
@@ -457,7 +461,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
   <header class="nav">
     <div class="container nav-inner">
       <a href="/" class="brand">
-        <span class="brand-badge">K</span>
+        <img src="${BRAND_LOGO_URL}" alt="KingShort" class="brand-logo" />
         <span>KingShort</span>
       </a>
       <nav class="nav-links">
@@ -504,7 +508,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
               ${heroDrama?.cover ? `<img src="${escapeHtml(heroDrama.cover)}" alt="${escapeHtml(heroDrama.title)}" referrerpolicy="no-referrer" />` : ''}
               <div class="phone-overlay">
                 <div class="phone-top">
-                  <span style="color:#fbbf24">KingShort</span>
+                  <span style="color:#38bdf8">KingShort</span>
                   <span class="phone-tag">✨ TERBARU</span>
                 </div>
                 <div>
@@ -613,7 +617,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
           </details>
           <details class="faq">
             <summary>Bagaimana jika butuh bantuan atau ingin menghapus akun?</summary>
-            <p>Hubungi tim dukungan kami di <strong>support@kingshort.id</strong> atau kunjungi halaman <a href="/delete-account" style="color:var(--gold-light);text-decoration:underline;">Penghapusan Akun</a>.</p>
+            <p>Hubungi tim dukungan kami di <strong>support@kingshort.id</strong> atau kunjungi halaman <a href="/delete-account" style="color:var(--sky-light);text-decoration:underline;">Penghapusan Akun</a>.</p>
           </details>
         </div>
       </div>
@@ -690,7 +694,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
               '<span class="drama-ep">' + (d.eps || 0) + ' Eps</span>' +
               '<div class="drama-info">' +
                 '<h3>' + esc(d.title) + '</h3>' +
-                '<div class="drama-stats"><span>👁 ' + fmtViews(d.views) + '</span><span style="color:#fbbf24;font-weight:700;">▶ Ep 1–' + freeEp + ' Gratis</span></div>' +
+                '<div class="drama-stats"><span>👁 ' + fmtViews(d.views) + '</span><span style="color:#38bdf8;font-weight:700;">▶ Ep 1–' + freeEp + ' Gratis</span></div>' +
               '</div>' +
             '</div></a>';
         }).join('');
@@ -766,6 +770,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="${BRAND_LOGO_URL}" type="image/png" />
   <title>${safeTitle} — Nonton Gratis Ep 1–${maxFreeEp} di KingShort</title>
   <meta name="description" content="${safeDesc}" />
   <meta property="og:title" content="${safeTitle} — KingShort" />
@@ -782,7 +787,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
   <header class="nav">
     <div class="container nav-inner">
       <a href="/" class="brand">
-        <span class="brand-badge">K</span>
+        <img src="${BRAND_LOGO_URL}" alt="KingShort" class="brand-logo" />
         <span>KingShort</span>
       </a>
       <div style="display:flex;align-items:center;gap:8px;">
@@ -876,7 +881,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
 
   <footer>
     <div class="container foot-inner">
-      <div>© ${new Date().getFullYear()} KingShort · <a href="/" style="color:var(--gold-light)">Lihat Drama Lainnya</a></div>
+      <div>© ${new Date().getFullYear()} KingShort · <a href="/" style="color:var(--sky-light)">Lihat Drama Lainnya</a></div>
       <div class="foot-links">
         <a href="/privacy">Kebijakan Privasi</a>
         <a href="/delete-account">Hapus Akun</a>
