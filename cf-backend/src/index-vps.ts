@@ -24,13 +24,15 @@ import { privacyPolicyHtml, deleteAccountHtml } from './pages';
 import {
     renderLandingPageHtml,
     renderDramaSharePageHtml,
+    resolveLandingTheme,
     FREE_WEB_EPISODE_LIMIT,
     type LandingDrama,
+    type LandingTheme,
     type WebEpisodeItem,
 } from './landing';
 import { getDb, parseJsonArray } from './db';
 import { dramas, episodes } from './db/schema';
-import { eq, desc, asc, and, lte } from 'drizzle-orm';
+import { eq, desc, asc, and, lte, sql } from 'drizzle-orm';
 
 // Inject env as fake Cloudflare Bindings so all routes work unchanged
 type VpsEnv = {
@@ -127,23 +129,30 @@ app.get('/', async (c) => {
 
     if (accept.includes('text/html') && !host.startsWith('api.')) {
         let landingDramas: LandingDrama[] = [];
+        let landingTheme: LandingTheme = 'gold';
         try {
             const db = getDb(c.env.SUPABASE_URL, c.env.SUPABASE_DB_PASSWORD);
-            const topDramas = await db
-                .select({
-                    id: dramas.id,
-                    title: dramas.title,
-                    description: dramas.description,
-                    cover: dramas.cover,
-                    totalEpisodes: dramas.totalEpisodes,
-                    views: dramas.views,
-                    rating: dramas.rating,
-                    genres: dramas.genres,
-                })
-                .from(dramas)
-                .where(eq(dramas.isActive, true))
-                .orderBy(desc(dramas.createdAt))
-                .limit(300);
+            const [topDramas, themeRows] = await Promise.all([
+                db
+                    .select({
+                        id: dramas.id,
+                        title: dramas.title,
+                        description: dramas.description,
+                        cover: dramas.cover,
+                        totalEpisodes: dramas.totalEpisodes,
+                        views: dramas.views,
+                        rating: dramas.rating,
+                        genres: dramas.genres,
+                    })
+                    .from(dramas)
+                    .where(eq(dramas.isActive, true))
+                    .orderBy(desc(dramas.createdAt))
+                    .limit(300),
+                db.execute(sql`SELECT value FROM app_settings WHERE key = 'landingTheme' LIMIT 1`),
+            ]);
+
+            const rawTheme = (themeRows as any[])?.[0]?.value;
+            landingTheme = resolveLandingTheme(rawTheme);
 
             landingDramas = topDramas.map((d) => ({
                 id: d.id,
@@ -161,8 +170,8 @@ app.get('/', async (c) => {
             console.error('Landing dramas fetch error:', err);
         }
 
-        c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=60');
-        return c.html(renderLandingPageHtml(landingDramas));
+        c.header('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=30');
+        return c.html(renderLandingPageHtml(landingDramas, landingTheme));
     }
 
     return c.json({
@@ -197,21 +206,26 @@ app.get('/drama/:id', async (c) => {
         const d = rows[0];
         if (!d) return c.redirect('/');
 
-        const epRows = await db
-            .select({
-                episodeNumber: episodes.episodeNumber,
-                title: episodes.title,
-                videoUrl: episodes.videoUrl,
-            })
-            .from(episodes)
-            .where(
-                and(
-                    eq(episodes.dramaId, d.id),
-                    eq(episodes.isActive, true),
-                    lte(episodes.episodeNumber, FREE_WEB_EPISODE_LIMIT)
+        const [epRows, themeRows] = await Promise.all([
+            db
+                .select({
+                    episodeNumber: episodes.episodeNumber,
+                    title: episodes.title,
+                    videoUrl: episodes.videoUrl,
+                })
+                .from(episodes)
+                .where(
+                    and(
+                        eq(episodes.dramaId, d.id),
+                        eq(episodes.isActive, true),
+                        lte(episodes.episodeNumber, FREE_WEB_EPISODE_LIMIT)
+                    )
                 )
-            )
-            .orderBy(asc(episodes.episodeNumber));
+                .orderBy(asc(episodes.episodeNumber)),
+            db.execute(sql`SELECT value FROM app_settings WHERE key = 'landingTheme' LIMIT 1`),
+        ]);
+
+        const landingTheme = resolveLandingTheme((themeRows as any[])?.[0]?.value);
 
         const freeEpisodes: WebEpisodeItem[] = epRows
             .filter((e) => Boolean(e.videoUrl))
@@ -221,7 +235,7 @@ app.get('/drama/:id', async (c) => {
                 videoUrl: e.videoUrl as string,
             }));
 
-        c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=60');
+        c.header('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=30');
         return c.html(
             renderDramaSharePageHtml(
                 {
@@ -234,7 +248,8 @@ app.get('/drama/:id', async (c) => {
                     rating: Number(d.rating || 0),
                     genres: Array.isArray(d.genres) ? (d.genres as string[]) : [],
                 },
-                freeEpisodes
+                freeEpisodes,
+                landingTheme
             )
         );
     } catch (err) {

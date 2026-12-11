@@ -17,6 +17,7 @@ import {
     CheckCircle2,
     AlertCircle,
     Image as ImageIcon,
+    Palette,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -28,6 +29,7 @@ interface AppSettings {
     language: string;
     bannerMode: string;
     bannerRotationDays: number;
+    landingTheme: "gold" | "ocean" | "crimson" | "emerald";
     termsUrl: string;
     privacyUrl: string;
     contactEmail: string;
@@ -119,6 +121,7 @@ export default function SettingsPage() {
                     language: data.language || "id",
                     bannerMode: data.bannerMode || "auto",
                     bannerRotationDays: data.bannerRotationDays || 2,
+                    landingTheme: (["gold", "ocean", "crimson", "emerald"].includes(data.landingTheme) ? data.landingTheme : "gold") as AppSettings["landingTheme"],
                     termsUrl: data.termsUrl || "https://api.shortlovers.id/terms",
                     privacyUrl: data.privacyUrl || "https://api.shortlovers.id/privacy",
                     contactEmail: data.contactEmail || "",
@@ -355,6 +358,98 @@ export default function SettingsPage() {
                                             />
                                         </div>
                                     )}
+                                </div>
+                            </div>
+
+                            {/* Landing Page Theme Switcher */}
+                            <div className="rounded-2xl border border-white/[0.07] bg-[#111114] p-5 sm:p-6 space-y-4">
+                                <div className="flex items-center justify-between gap-3 flex-wrap">
+                                    <div className="flex items-center gap-3">
+                                        <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
+                                            <Palette size={18} />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-base font-bold text-white">Tema Warna Landing Page</h3>
+                                            <p className="text-xs text-zinc-500">
+                                                Ubah tampilan warna website publik shortlovers.id secara instan
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <a
+                                        href="https://shortlovers.id"
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 hover:text-amber-300"
+                                    >
+                                        <span>Buka Website</span>
+                                        <ExternalLink size={13} />
+                                    </a>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {[
+                                        {
+                                            id: "gold" as const,
+                                            name: "Obsidian Gold (Default)",
+                                            desc: "Hitam pekat & emas mewah khas KingShort",
+                                            bg: "#09090b",
+                                            accent: "#f59e0b",
+                                        },
+                                        {
+                                            id: "ocean" as const,
+                                            name: "Deep Ocean Sky",
+                                            desc: "Biru laut dalam & biru langit segar",
+                                            bg: "#051020",
+                                            accent: "#0ea5e9",
+                                        },
+                                        {
+                                            id: "crimson" as const,
+                                            name: "Cinema Crimson",
+                                            desc: "Hitam bioskop & merah dramatis",
+                                            bg: "#0c0709",
+                                            accent: "#e11d48",
+                                        },
+                                        {
+                                            id: "emerald" as const,
+                                            name: "Midnight Emerald",
+                                            desc: "Gelap elegan & aksen hijau zamrud",
+                                            bg: "#05110d",
+                                            accent: "#10b981",
+                                        },
+                                    ].map((t) => {
+                                        const active = settings.landingTheme === t.id;
+                                        return (
+                                            <button
+                                                key={t.id}
+                                                type="button"
+                                                onClick={() => updateSetting("landingTheme", t.id)}
+                                                className={`flex items-center gap-3.5 rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                                                    active
+                                                        ? "border-amber-500/60 bg-amber-500/[0.08] ring-1 ring-amber-500/30"
+                                                        : "border-white/[0.08] bg-black/40 hover:bg-white/[0.04]"
+                                                }`}
+                                            >
+                                                <div
+                                                    className="h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0 border border-white/15 shadow-inner"
+                                                    style={{ background: t.bg }}
+                                                >
+                                                    <span
+                                                        className="h-5 w-5 rounded-full shadow-md"
+                                                        style={{ background: t.accent }}
+                                                    />
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="text-sm font-bold text-white truncate">{t.name}</p>
+                                                        {active && (
+                                                            <CheckCircle2 size={15} className="text-amber-400 flex-shrink-0" />
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-zinc-400 truncate mt-0.5">{t.desc}</p>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </div>
                         </>

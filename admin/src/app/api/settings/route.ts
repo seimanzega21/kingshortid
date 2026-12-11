@@ -23,9 +23,10 @@ const DEFAULT_SETTINGS = {
     sessionTimeout: 24,
     twoFactorEnabled: false,
 
-    // Banners
+    // Banners & Landing
     bannerMode: 'auto',
     bannerRotationDays: 2,
+    landingTheme: 'gold',
 
     // Ads
     adsEnabled: true,

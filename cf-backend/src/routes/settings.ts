@@ -46,9 +46,10 @@ settingsRoute.get('/', async (c) => {
             adUnitInterstitial: settings.adUnitInterstitial || '',
             adUnitRewarded: settings.adUnitRewarded || '',
 
-            // Banner settings
+            // Banner & Landing Theme settings
             bannerMode: settings.bannerMode || 'auto',
             bannerRotationDays: parseInt(settings.bannerRotationDays || '2'),
+            landingTheme: settings.landingTheme || 'gold',
         });
     } catch (error) {
         console.error('Get settings error:', error);
@@ -73,7 +74,7 @@ settingsRoute.post('/', requireAdmin, async (c) => {
             'adsRewardedEnabled', 'adsFrequency', 'maxDailyAds',
             'interstitialCloseDelay', 'rewardedCoinsAmount', 'bannerPosition',
             'adUnitBanner', 'adUnitInterstitial', 'adUnitRewarded',
-            'bannerMode', 'bannerRotationDays',
+            'bannerMode', 'bannerRotationDays', 'landingTheme',
         ];
 
         // Upsert each setting using Drizzle raw SQL

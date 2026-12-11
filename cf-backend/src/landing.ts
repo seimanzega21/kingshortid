@@ -7,6 +7,112 @@
 
 export const FREE_WEB_EPISODE_LIMIT = 10;
 
+export type LandingTheme = 'gold' | 'ocean' | 'crimson' | 'emerald';
+
+interface ThemeTokens {
+    bg: string;
+    bodyBg: string;
+    surface: string;
+    border: string;
+    accent: string;
+    accentLight: string;
+    accentPale: string;
+    btnGrad: string;
+    btnText: string;
+    btnShadow: string;
+    glowA: string;
+    glowB: string;
+    pillBg: string;
+    pillBorder: string;
+    navBg: string;
+    qrBg: string;
+    qrColor: string;
+}
+
+const THEME_PRESETS: Record<LandingTheme, ThemeTokens> = {
+    gold: {
+        bg: '#09090b',
+        bodyBg: 'linear-gradient(180deg, #0d0d11 0%, #09090b 50%, #060608 100%)',
+        surface: '#111115',
+        border: 'rgba(255,255,255,0.08)',
+        accent: '#f59e0b',
+        accentLight: '#fbbf24',
+        accentPale: '#fde68a',
+        btnGrad: 'linear-gradient(135deg, #f59e0b, #facc15)',
+        btnText: '#09090b',
+        btnShadow: 'rgba(245,158,11,0.30)',
+        glowA: 'rgba(245,158,11,0.16)',
+        glowB: 'rgba(234,179,8,0.10)',
+        pillBg: 'rgba(245,158,11,0.12)',
+        pillBorder: 'rgba(245,158,11,0.30)',
+        navBg: 'rgba(9,9,11,0.86)',
+        qrBg: '0c0c0f',
+        qrColor: 'f59e0b',
+    },
+    ocean: {
+        bg: '#051020',
+        bodyBg: 'linear-gradient(180deg, #071830 0%, #051020 45%, #040d1a 100%)',
+        surface: '#0b1c36',
+        border: 'rgba(125,211,252,0.15)',
+        accent: '#0ea5e9',
+        accentLight: '#38bdf8',
+        accentPale: '#bae6fd',
+        btnGrad: 'linear-gradient(135deg, #0284c7, #0ea5e9, #38bdf8)',
+        btnText: '#ffffff',
+        btnShadow: 'rgba(14,165,233,0.36)',
+        glowA: 'rgba(14,165,233,0.22)',
+        glowB: 'rgba(56,189,248,0.14)',
+        pillBg: 'rgba(14,165,233,0.14)',
+        pillBorder: 'rgba(56,189,248,0.34)',
+        navBg: 'rgba(5,16,32,0.86)',
+        qrBg: '0a1930',
+        qrColor: '38bdf8',
+    },
+    crimson: {
+        bg: '#0c0709',
+        bodyBg: 'linear-gradient(180deg, #16090e 0%, #0c0709 50%, #080406 100%)',
+        surface: '#160d11',
+        border: 'rgba(251,113,133,0.15)',
+        accent: '#e11d48',
+        accentLight: '#fb7185',
+        accentPale: '#fecdd3',
+        btnGrad: 'linear-gradient(135deg, #dc2626, #e11d48, #f43f5e)',
+        btnText: '#ffffff',
+        btnShadow: 'rgba(225,29,72,0.36)',
+        glowA: 'rgba(225,29,72,0.20)',
+        glowB: 'rgba(244,63,94,0.12)',
+        pillBg: 'rgba(225,29,72,0.14)',
+        pillBorder: 'rgba(251,113,133,0.34)',
+        navBg: 'rgba(12,7,9,0.86)',
+        qrBg: '140a0e',
+        qrColor: 'fb7185',
+    },
+    emerald: {
+        bg: '#05110d',
+        bodyBg: 'linear-gradient(180deg, #071c15 0%, #05110d 50%, #030b08 100%)',
+        surface: '#0a1f18',
+        border: 'rgba(52,211,153,0.15)',
+        accent: '#10b981',
+        accentLight: '#34d399',
+        accentPale: '#a7f3d0',
+        btnGrad: 'linear-gradient(135deg, #059669, #10b981, #34d399)',
+        btnText: '#042f2e',
+        btnShadow: 'rgba(16,185,129,0.34)',
+        glowA: 'rgba(16,185,129,0.20)',
+        glowB: 'rgba(52,211,153,0.12)',
+        pillBg: 'rgba(16,185,129,0.14)',
+        pillBorder: 'rgba(52,211,153,0.32)',
+        navBg: 'rgba(5,17,13,0.86)',
+        qrBg: '081a14',
+        qrColor: '34d399',
+    },
+};
+
+export function resolveLandingTheme(raw?: string | null): LandingTheme {
+    if (raw === 'ocean' || raw === 'crimson' || raw === 'emerald' || raw === 'gold') return raw;
+    return 'gold';
+}
+
 export interface LandingDrama {
     id: string;
     title: string;
@@ -25,7 +131,34 @@ export interface WebEpisodeItem {
 }
 
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=id.kingshort.mobile';
-const QR_IMAGE_URL = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&bgcolor=0c0c0f&color=f59e0b&margin=6&data=${encodeURIComponent(PLAY_STORE_URL)}`;
+const BRAND_LOGO_URL = 'https://admin.shortlovers.id/favicon.png';
+
+function getQrUrl(t: ThemeTokens): string {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=160x160&bgcolor=${t.qrBg}&color=${t.qrColor}&margin=6&data=${encodeURIComponent(PLAY_STORE_URL)}`;
+}
+
+function buildThemeCssVars(t: ThemeTokens): string {
+    return `
+    :root {
+      --bg: ${t.bg};
+      --body-bg: ${t.bodyBg};
+      --surface: ${t.surface};
+      --border: ${t.border};
+      --gold: ${t.accent};
+      --gold-light: ${t.accentLight};
+      --accent-pale: ${t.accentPale};
+      --btn-grad: ${t.btnGrad};
+      --btn-text: ${t.btnText};
+      --btn-shadow: ${t.btnShadow};
+      --glow-a: ${t.glowA};
+      --glow-b: ${t.glowB};
+      --pill-bg: ${t.pillBg};
+      --pill-border: ${t.pillBorder};
+      --nav-bg: ${t.navBg};
+      --text: #fafafa;
+      --muted: #a1a1aa;
+    }`;
+}
 
 function escapeHtml(str: string): string {
     return String(str || '')
@@ -64,7 +197,7 @@ const SHARED_STYLES = `
   html { scroll-behavior: smooth; color-scheme: dark; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background: var(--bg);
+    background: var(--body-bg, var(--bg));
     color: var(--text);
     line-height: 1.6;
     overflow-x: hidden;
@@ -76,30 +209,29 @@ const SHARED_STYLES = `
   .glow-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
   .glow-bg::before {
     content: ""; position: absolute; top: -180px; left: -120px;
-    width: 520px; height: 520px; border-radius: 999px;
-    background: radial-gradient(circle, rgba(245,158,11,0.14), transparent 70%);
-    filter: blur(40px);
+    width: 560px; height: 560px; border-radius: 999px;
+    background: radial-gradient(circle, var(--glow-a), transparent 70%);
+    filter: blur(42px);
   }
   .glow-bg::after {
     content: ""; position: absolute; bottom: -200px; right: -120px;
-    width: 520px; height: 520px; border-radius: 999px;
-    background: radial-gradient(circle, rgba(234,179,8,0.09), transparent 70%);
-    filter: blur(40px);
+    width: 540px; height: 540px; border-radius: 999px;
+    background: radial-gradient(circle, var(--glow-b), transparent 70%);
+    filter: blur(42px);
   }
 
   /* Navbar */
   .nav {
     position: sticky; top: 0; z-index: 40;
-    background: rgba(9,9,11,0.86); backdrop-filter: blur(18px);
+    background: var(--nav-bg); backdrop-filter: blur(18px);
     border-bottom: 1px solid var(--border);
   }
   .nav-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
-  .brand-badge {
-    width: 34px; height: 34px; border-radius: 10px;
-    background: linear-gradient(135deg, #f59e0b, #eab308);
-    color: #09090b; display: flex; align-items: center; justify-content: center;
-    font-weight: 900; font-size: 17px; box-shadow: 0 6px 20px rgba(245,158,11,0.3);
+  .brand-logo {
+    width: 35px; height: 35px; border-radius: 10px; object-fit: cover;
+    border: 1px solid var(--pill-border);
+    box-shadow: 0 6px 20px var(--btn-shadow);
   }
   .nav-links { display: none; gap: 26px; font-size: 14px; color: var(--muted); font-weight: 500; }
   .nav-links a:hover { color: var(--gold-light); }
@@ -108,10 +240,10 @@ const SHARED_STYLES = `
   /* Buttons */
   .btn-gold {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    background: linear-gradient(135deg, #f59e0b, #facc15);
-    color: #09090b; font-weight: 800; font-size: 14px;
+    background: var(--btn-grad);
+    color: var(--btn-text); font-weight: 800; font-size: 14px;
     padding: 11px 20px; border-radius: 12px; border: none; cursor: pointer;
-    box-shadow: 0 10px 28px rgba(245,158,11,0.26);
+    box-shadow: 0 10px 28px var(--btn-shadow);
     transition: transform .15s ease, filter .15s ease;
   }
   .btn-gold:hover { transform: translateY(-1px); filter: brightness(1.06); }
@@ -122,7 +254,7 @@ const SHARED_STYLES = `
     padding: 11px 18px; border-radius: 12px; border: 1px solid var(--border); cursor: pointer;
     transition: background .15s ease, border-color .15s ease;
   }
-  .btn-ghost:hover { background: rgba(255,255,255,0.1); border-color: rgba(245,158,11,0.35); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.1); border-color: var(--pill-border); }
   .btn-ghost:disabled { opacity: 0.35; cursor: not-allowed; }
 
   /* Hero */
@@ -133,15 +265,15 @@ const SHARED_STYLES = `
   .pill {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    background: rgba(245,158,11,0.12); color: var(--gold-light);
-    border: 1px solid rgba(245,158,11,0.28); margin-bottom: 18px;
+    background: var(--pill-bg); color: var(--gold-light);
+    border: 1px solid var(--pill-border); margin-bottom: 18px;
   }
   .hero h1 {
     font-size: clamp(30px, 5vw, 52px); font-weight: 900; line-height: 1.08;
     letter-spacing: -0.03em; margin-bottom: 16px;
   }
   .hero h1 span {
-    background: linear-gradient(135deg, #fde68a, #f59e0b);
+    background: linear-gradient(135deg, var(--accent-pale), var(--gold-light), var(--gold));
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
   }
   .hero p.lead { font-size: 15px; color: var(--muted); max-width: 520px; margin-bottom: 26px; }
@@ -160,9 +292,9 @@ const SHARED_STYLES = `
   .phone-wrap { display: flex; justify-content: center; }
   .phone-frame {
     width: 268px; aspect-ratio: 9 / 17.5; border-radius: 36px;
-    background: #0c0c0f; padding: 10px;
-    border: 2px solid rgba(245,158,11,0.3);
-    box-shadow: 0 30px 80px rgba(0,0,0,0.85), 0 0 60px rgba(245,158,11,0.12);
+    background: var(--bg); padding: 10px;
+    border: 2px solid var(--pill-border);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.85), 0 0 60px var(--glow-a);
   }
   @media (min-width: 640px) { .phone-frame { width: 292px; } }
   .phone-screen { width: 100%; height: 100%; border-radius: 26px; overflow: hidden; position: relative; background: #141418; }
@@ -173,7 +305,7 @@ const SHARED_STYLES = `
     display: flex; flex-direction: column; justify-content: space-between; padding: 18px 16px;
   }
   .phone-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; }
-  .phone-tag { background: rgba(245,158,11,0.92); color: #09090b; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+  .phone-tag { background: var(--btn-grad); color: var(--btn-text); padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; }
   .phone-title { font-size: 17px; font-weight: 800; line-height: 1.25; margin-bottom: 6px; }
   .phone-meta { font-size: 12px; color: #d4d4d8; margin-bottom: 12px; }
 
@@ -192,7 +324,7 @@ const SHARED_STYLES = `
     background: var(--surface); border: 1px solid var(--border);
     transition: transform .2s ease, border-color .2s ease; display: block;
   }
-  .drama-card:hover { transform: translateY(-4px); border-color: rgba(245,158,11,0.45); }
+  .drama-card:hover { transform: translateY(-4px); border-color: var(--pill-border); }
   .drama-poster { position: relative; aspect-ratio: 2 / 3; background: #18181b; overflow: hidden; }
   .drama-poster img { width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
   .drama-card:hover .drama-poster img { transform: scale(1.06); }
@@ -225,7 +357,7 @@ const SHARED_STYLES = `
   .feat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 24px; }
   .feat-icon {
     width: 44px; height: 44px; border-radius: 12px;
-    background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.25);
+    background: var(--pill-bg); border: 1px solid var(--pill-border);
     display: flex; align-items: center; justify-content: center; font-size: 20px; margin-bottom: 16px;
   }
   .feat-card h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
@@ -241,8 +373,8 @@ const SHARED_STYLES = `
 
   /* CTA Banner */
   .cta-box {
-    background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(17,17,21,0.95));
-    border: 1px solid rgba(245,158,11,0.3); border-radius: 24px;
+    background: linear-gradient(135deg, var(--pill-bg), var(--surface));
+    border: 1px solid var(--pill-border); border-radius: 24px;
     padding: 36px 24px; text-align: center;
   }
   @media (min-width: 768px) { .cta-box { padding: 52px 40px; } }
@@ -328,8 +460,8 @@ const SHARED_STYLES = `
   }
   .ep-btn:hover { background: rgba(255,255,255,0.1); border-color: rgba(245,158,11,0.35); }
   .ep-btn.active {
-    background: linear-gradient(135deg, #f59e0b, #facc15); color: #09090b;
-    border-color: transparent; box-shadow: 0 6px 16px rgba(245,158,11,0.3);
+    background: var(--btn-grad); color: var(--btn-text);
+    border-color: transparent; box-shadow: 0 6px 16px var(--btn-shadow);
   }
   .ep-btn.locked {
     background: rgba(255,255,255,0.02); color: #71717a; border-color: rgba(255,255,255,0.05);
@@ -367,7 +499,7 @@ const SHARED_STYLES = `
   }
   .chip:hover { color: #fff; border-color: rgba(245,158,11,0.35); }
   .chip.active {
-    background: linear-gradient(135deg, #f59e0b, #facc15); color: #09090b; border-color: transparent;
+    background: var(--btn-grad); color: var(--btn-text); border-color: transparent;
   }
   .load-more-wrap {
     margin-top: 28px; display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -375,7 +507,9 @@ const SHARED_STYLES = `
   .catalog-count { font-size: 12px; color: var(--muted); }
 `;
 
-export function renderLandingPageHtml(dramas: LandingDrama[]): string {
+export function renderLandingPageHtml(dramas: LandingDrama[], themeName: LandingTheme = 'gold'): string {
+    const theme = THEME_PRESETS[themeName] || THEME_PRESETS.gold;
+    const qrUrl = getQrUrl(theme);
     const INITIAL_BATCH = 20;
     const heroDrama = dramas[0];
     const totalCount = dramas.length;
@@ -418,7 +552,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
                   <h3>${safeTitle}</h3>
                   <div class="drama-stats">
                     <span>👁 ${formatViews(d.views)}</span>
-                    <span style="color:#fbbf24;font-weight:700;">▶ Ep 1–${freeMax} Gratis</span>
+                    <span style="color:var(--gold-light);font-weight:700;">▶ Ep 1–${freeMax} Gratis</span>
                   </div>
                 </div>
               </div>
@@ -442,6 +576,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="${BRAND_LOGO_URL}" type="image/png" />
   <title>KingShort — Nonton ${totalCount}+ Drama Pendek HD Subtitle Indonesia</title>
   <meta name="description" content="Tonton 10 episode pertama gratis langsung di web! ${totalCount}+ drama pendek vertikal HD Subtitle Indonesia di KingShort." />
   <meta property="og:title" content="KingShort — ${totalCount}+ Drama Pendek Seru dalam Genggaman" />
@@ -449,7 +584,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://shortlovers.id/" />
   ${heroDrama?.cover ? `<meta property="og:image" content="${escapeHtml(heroDrama.cover)}" />` : ''}
-  <style>${SHARED_STYLES}</style>
+  <style>${SHARED_STYLES}${buildThemeCssVars(theme)}</style>
 </head>
 <body>
   <div class="glow-bg"></div>
@@ -457,7 +592,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
   <header class="nav">
     <div class="container nav-inner">
       <a href="/" class="brand">
-        <span class="brand-badge">K</span>
+        <img src="${BRAND_LOGO_URL}" alt="KingShort" class="brand-logo" />
         <span>KingShort</span>
       </a>
       <nav class="nav-links">
@@ -490,7 +625,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
             </a>
           </div>
           <div class="qr-card">
-            <img src="${QR_IMAGE_URL}" alt="QR Code Download KingShort" />
+            <img src="${qrUrl}" alt="QR Code Download KingShort" />
             <div>
               <div class="qr-title">Scan untuk Download di HP</div>
               <div class="qr-sub">Arahkan kamera HP Android kamu<br />langsung ke Google Play Store</div>
@@ -504,7 +639,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
               ${heroDrama?.cover ? `<img src="${escapeHtml(heroDrama.cover)}" alt="${escapeHtml(heroDrama.title)}" referrerpolicy="no-referrer" />` : ''}
               <div class="phone-overlay">
                 <div class="phone-top">
-                  <span style="color:#fbbf24">KingShort</span>
+                  <span style="color:var(--gold-light)">KingShort</span>
                   <span class="phone-tag">✨ TERBARU</span>
                 </div>
                 <div>
@@ -690,7 +825,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
               '<span class="drama-ep">' + (d.eps || 0) + ' Eps</span>' +
               '<div class="drama-info">' +
                 '<h3>' + esc(d.title) + '</h3>' +
-                '<div class="drama-stats"><span>👁 ' + fmtViews(d.views) + '</span><span style="color:#fbbf24;font-weight:700;">▶ Ep 1–' + freeEp + ' Gratis</span></div>' +
+                '<div class="drama-stats"><span>👁 ' + fmtViews(d.views) + '</span><span style="color:var(--gold-light);font-weight:700;">▶ Ep 1–' + freeEp + ' Gratis</span></div>' +
               '</div>' +
             '</div></a>';
         }).join('');
@@ -732,7 +867,9 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
 </html>`;
 }
 
-export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebEpisodeItem[]): string {
+export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebEpisodeItem[], themeName: LandingTheme = 'gold'): string {
+    const theme = THEME_PRESETS[themeName] || THEME_PRESETS.gold;
+    const qrUrl = getQrUrl(theme);
     const safeTitle = escapeHtml(drama.title);
     const safeDesc = escapeHtml(
         (drama.description || 'Tonton drama pendek seru dengan Subtitle Indonesia di KingShort!').slice(0, 220)
@@ -766,6 +903,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="${BRAND_LOGO_URL}" type="image/png" />
   <title>${safeTitle} — Nonton Gratis Ep 1–${maxFreeEp} di KingShort</title>
   <meta name="description" content="${safeDesc}" />
   <meta property="og:title" content="${safeTitle} — KingShort" />
@@ -774,7 +912,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
   <meta property="og:url" content="https://shortlovers.id/drama/${escapeHtml(drama.id)}" />
   ${safeCover ? `<meta property="og:image" content="${safeCover}" />` : ''}
   <meta name="twitter:card" content="summary_large_image" />
-  <style>${SHARED_STYLES}</style>
+  <style>${SHARED_STYLES}${buildThemeCssVars(theme)}</style>
 </head>
 <body>
   <div class="glow-bg"></div>
@@ -782,7 +920,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
   <header class="nav">
     <div class="container nav-inner">
       <a href="/" class="brand">
-        <span class="brand-badge">K</span>
+        <img src="${BRAND_LOGO_URL}" alt="KingShort" class="brand-logo" />
         <span>KingShort</span>
       </a>
       <div style="display:flex;align-items:center;gap:8px;">
@@ -824,7 +962,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
             </button>
           </div>
           <div class="lock-qr">
-            <img src="${QR_IMAGE_URL}" alt="QR Google Play" />
+            <img src="${qrUrl}" alt="QR Google Play" />
             <span>Scan QR ini dengan HP Android kamu untuk langsung install KingShort</span>
           </div>
         </div>
