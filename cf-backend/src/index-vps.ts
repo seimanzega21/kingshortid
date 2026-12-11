@@ -142,7 +142,7 @@ app.get('/', async (c) => {
                 })
                 .from(dramas)
                 .where(eq(dramas.isActive, true))
-                .orderBy(desc(dramas.views))
+                .orderBy(desc(dramas.createdAt))
                 .limit(12);
 
             landingDramas = topDramas.map((d) => ({

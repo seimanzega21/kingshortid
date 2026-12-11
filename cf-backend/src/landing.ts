@@ -352,7 +352,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
               <div class="drama-poster">
                 ${d.cover ? `<img src="${safeCover}" alt="${safeTitle}" loading="lazy" referrerpolicy="no-referrer" />` : ''}
                 <div class="drama-grad"></div>
-                <span class="drama-rank">#${idx + 1}</span>
+                <span class="drama-rank">BARU</span>
                 <span class="drama-ep">${d.totalEpisodes || 0} Eps</span>
                 <div class="drama-info">
                   <h3>${safeTitle}</h3>
@@ -390,7 +390,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
         <span>KingShort</span>
       </a>
       <nav class="nav-links">
-        <a href="#trending">Drama Trending</a>
+        <a href="#terbaru">Drama Terbaru</a>
         <a href="#keunggulan">Keunggulan</a>
         <a href="#faq">FAQ</a>
         <a href="/privacy">Privasi</a>
@@ -414,7 +414,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
             <a href="${PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer" class="btn-gold">
               ▶ Download di Google Play
             </a>
-            <a href="#trending" class="btn-ghost">
+            <a href="#terbaru" class="btn-ghost">
               Tonton Gratis Sekarang ↓
             </a>
           </div>
@@ -434,7 +434,7 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
               <div class="phone-overlay">
                 <div class="phone-top">
                   <span style="color:#fbbf24">KingShort</span>
-                  <span class="phone-tag">🔥 TRENDING #1</span>
+                  <span class="phone-tag">✨ TERBARU</span>
                 </div>
                 <div>
                   <div class="phone-title">${escapeHtml(heroDrama?.title || 'Drama Pendek Pilihan')}</div>
@@ -450,12 +450,12 @@ export function renderLandingPageHtml(dramas: LandingDrama[]): string {
       </div>
     </section>
 
-    <section id="trending" class="block">
+    <section id="terbaru" class="block">
       <div class="container">
         <div class="sec-head">
           <div>
-            <h2>Drama Terpopuler Saat Ini</h2>
-            <p>Pilih drama favoritmu — tonton Episode 1 sampai 10 gratis di web, lanjutkan sampai tamat di aplikasi KingShort!</p>
+            <h2>Drama Terbaru Pilihan</h2>
+            <p>Rilis terbaru di KingShort — tonton Episode 1 sampai 10 gratis di web, lanjutkan sampai tamat di aplikasi!</p>
           </div>
           <a href="${PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">
             Lihat Semua di Aplikasi →
