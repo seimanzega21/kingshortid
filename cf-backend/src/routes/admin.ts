@@ -609,19 +609,52 @@ adminRoute.get('/users/:id', async (c) => {
             db.select({ count: sql<number>`count(*)` }).from(coinTransactions).where(eq(coinTransactions.userId, id)).limit(1).then((r: any[]) => r[0]),
         ]);
 
-        // Recent watch history with drama info
-        const recentHistory = await db.select({
-            dramaId: watchHistory.dramaId,
-            episodeNumber: watchHistory.episodeNumber,
-            progress: watchHistory.progress,
-            watchedAt: watchHistory.watchedAt,
-            dramaTitle: dramas.title,
-            dramaCover: dramas.cover,
-        }).from(watchHistory)
-            .leftJoin(dramas, eq(watchHistory.dramaId, dramas.id))
-            .where(eq(watchHistory.userId, id))
-            .orderBy(desc(watchHistory.watchedAt))
-            .limit(10);
+        // Recent watch history & coin transactions in parallel
+        const [recentHistory, recentCoinTx] = await Promise.all([
+            db.select({
+                dramaId: watchHistory.dramaId,
+                episodeNumber: watchHistory.episodeNumber,
+                progress: watchHistory.progress,
+                watchedAt: watchHistory.watchedAt,
+                dramaTitle: dramas.title,
+                dramaCover: dramas.cover,
+            }).from(watchHistory)
+                .leftJoin(dramas, eq(watchHistory.dramaId, dramas.id))
+                .where(eq(watchHistory.userId, id))
+                .orderBy(desc(watchHistory.watchedAt))
+                .limit(10),
+            db.select({
+                id: coinTransactions.id,
+                type: coinTransactions.type,
+                amount: coinTransactions.amount,
+                description: coinTransactions.description,
+                reference: coinTransactions.reference,
+                balanceAfter: coinTransactions.balanceAfter,
+                createdAt: coinTransactions.createdAt,
+            }).from(coinTransactions)
+                .where(eq(coinTransactions.userId, id))
+                .orderBy(desc(coinTransactions.createdAt))
+                .limit(30),
+        ]);
+
+        // Infer VIP source from latest relevant transaction
+        let vipSource: string | null = null;
+        if (user.vipStatus) {
+            const vipTx = recentCoinTx.find((tx) => {
+                const text = `${tx.type} ${tx.description} ${tx.reference || ''}`.toLowerCase();
+                return text.includes('vip') || text.includes('revenuecat') || text.includes('ad-free') || text.includes('ad_free') || text.includes('bebas iklan');
+            });
+            if (vipTx) {
+                const text = `${vipTx.type} ${vipTx.description} ${vipTx.reference || ''}`.toLowerCase();
+                if (text.includes('revenuecat') || text.includes('google') || text.includes('purchase') || text.includes('play')) {
+                    vipSource = `Pembelian Google Play / RevenueCat (${vipTx.description})`;
+                } else {
+                    vipSource = `Tukar Koin / Reward (${vipTx.description})`;
+                }
+            } else {
+                vipSource = 'Aktivasi Manual Admin / Bonus Sistem';
+            }
+        }
 
         // Remove password from response
         const { password, ...safeUser } = user;
@@ -641,7 +674,10 @@ adminRoute.get('/users/:id', async (c) => {
         return c.json({
             ...safeUser,
             vipStatus: effectiveVipStatus,
+            vipSource: effectiveVipStatus ? vipSource : null,
             coins: totalCoins,
+            freeCoins: user.coins || 0,
+            purchasedCoins: user.purchasedCoins || 0,
             _count: {
                 watchHistory: watchHistoryCount?.count || 0,
                 watchlist: watchlistCount?.count || 0,
@@ -649,6 +685,7 @@ adminRoute.get('/users/:id', async (c) => {
                 coinTransactions: coinTxCount?.count || 0,
                 comments: 0,
             },
+            recentCoinTransactions: recentCoinTx,
             recentHistory: recentHistory.map(h => ({
                 dramaId: h.dramaId,
                 episodeNumber: h.episodeNumber,

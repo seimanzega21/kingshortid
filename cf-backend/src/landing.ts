@@ -954,9 +954,9 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
             <a href="${PLAY_STORE_URL}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="width:100%;">
               ▶ Unduh Gratis di Google Play
             </a>
-            <a href="${deepLink}" class="btn-ghost" style="width:100%;font-size:13px;">
+            <button type="button" onclick="openInKingShortApp()" class="btn-ghost" style="width:100%;font-size:13px;">
               Sudah Punya? Buka Aplikasi
-            </a>
+            </button>
             <button type="button" onclick="dismissLockAndReplay()" style="background:none;border:none;color:#a1a1aa;font-size:12px;cursor:pointer;margin-top:4px;text-decoration:underline;">
               Tonton lagi Episode 1–${maxFreeEp}
             </button>
@@ -1110,6 +1110,25 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
           selectEpisode(nextNum);
         }
       });
+    }
+
+    function openInKingShortApp() {
+      var dramaId = ${safeJsonForScript(drama.id)};
+      var playUrl = ${safeJsonForScript(PLAY_STORE_URL)};
+      var isAndroid = /android/i.test(navigator.userAgent || '');
+      if (isAndroid) {
+        window.location.href = 'intent://drama/' + encodeURIComponent(dramaId) +
+          '#Intent;scheme=kingshort;package=id.kingshort.mobile;S.browser_fallback_url=' +
+          encodeURIComponent(playUrl) + ';end';
+        return;
+      }
+      var opened = false;
+      var onHide = function() { opened = true; };
+      document.addEventListener('visibilitychange', onHide, { once: true });
+      window.location.href = 'kingshort://drama/' + encodeURIComponent(dramaId);
+      setTimeout(function() {
+        if (!opened) window.open(playUrl, '_blank', 'noopener,noreferrer');
+      }, 1200);
     }
 
     function shareDrama() {

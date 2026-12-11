@@ -18,8 +18,11 @@ interface UserDetail {
     provider: string;
     role: string;
     coins: number;
+    freeCoins?: number;
+    purchasedCoins?: number;
     vipStatus: boolean;
     vipExpiry: string | null;
+    vipSource?: string | null;
     isGuest: boolean;
     checkInStreak: number;
     totalWatchTime: number;
@@ -34,6 +37,15 @@ interface UserDetail {
         coinTransactions: number;
         comments: number;
     };
+    recentCoinTransactions?: Array<{
+        id: string;
+        type: string;
+        amount: number;
+        description: string;
+        reference?: string | null;
+        balanceAfter?: number | null;
+        createdAt: string;
+    }>;
     recentHistory: Array<{
         dramaId: string;
         episodeNumber: number;
@@ -339,10 +351,17 @@ export default function UserDetailPage() {
                 </div>
 
                 {user.vipStatus && user.vipExpiry ? (
-                    <div className="text-sm text-zinc-400 mb-3">
-                        Berlaku hingga: <span className="text-white font-medium">
-                            {new Date(user.vipExpiry).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-                        </span>
+                    <div className="space-y-1 mb-3">
+                        <div className="text-sm text-zinc-400">
+                            Berlaku hingga: <span className="text-white font-medium">
+                                {new Date(user.vipExpiry).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                            </span>
+                        </div>
+                        {user.vipSource && (
+                            <div className="text-xs text-amber-400/90">
+                                Sumber VIP: <span className="font-semibold text-amber-300">{user.vipSource}</span>
+                            </div>
+                        )}
                     </div>
                 ) : null}
 
@@ -396,6 +415,66 @@ export default function UserDetailPage() {
                 <MiniStat icon={MessageSquare} label="Komentar" value={user._count.comments.toString()} color="emerald" />
                 <MiniStat icon={Clock} label="Total Watch Time" value={formatWatchTime(user.totalWatchTime)} color="indigo" />
                 <MiniStat icon={Wifi} label="Transaksi Koin" value={user._count.coinTransactions.toString()} color="zinc" />
+            </div>
+
+            {/* Coin & VIP Transaction History */}
+            <div className="rounded-xl border border-zinc-800 bg-[#111]">
+                <div className="p-5 border-b border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                        <Coins size={20} className="text-amber-500" />
+                        Riwayat Transaksi Koin & VIP
+                    </h3>
+                    {(user.freeCoins !== undefined || user.purchasedCoins !== undefined) && (
+                        <div className="flex items-center gap-2 text-xs">
+                            <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                                Gratis: {(user.freeCoins ?? 0).toLocaleString()}
+                            </span>
+                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                Top-up: {(user.purchasedCoins ?? 0).toLocaleString()}
+                            </span>
+                        </div>
+                    )}
+                </div>
+
+                <div className="divide-y divide-zinc-800">
+                    {(user.recentCoinTransactions?.length ?? 0) > 0 ? (
+                        user.recentCoinTransactions!.map((tx) => (
+                            <div key={tx.id} className="flex items-center justify-between gap-4 p-4 hover:bg-zinc-800/30 transition-colors">
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-zinc-800 text-zinc-300 border border-zinc-700">
+                                            {tx.type}
+                                        </span>
+                                        <p className="text-sm font-medium text-white truncate">{tx.description}</p>
+                                    </div>
+                                    <p className="text-[11px] text-zinc-500 mt-1">
+                                        {new Date(tx.createdAt).toLocaleString("id-ID", {
+                                            day: "2-digit",
+                                            month: "short",
+                                            year: "numeric",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })}
+                                        {tx.balanceAfter !== null && tx.balanceAfter !== undefined && (
+                                            <span> · Saldo akhir: {tx.balanceAfter.toLocaleString()} koin</span>
+                                        )}
+                                    </p>
+                                </div>
+                                <div className="text-right flex-shrink-0">
+                                    <span className={`text-sm font-bold ${tx.amount >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                                        {tx.amount >= 0 ? `+${tx.amount.toLocaleString()}` : tx.amount.toLocaleString()}
+                                    </span>
+                                    <p className="text-[10px] text-zinc-500">koin</p>
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        <div className="p-8 text-center text-zinc-500">
+                            <Coins className="mx-auto mb-2 text-zinc-600" size={28} />
+                            <p className="text-sm">Belum ada riwayat transaksi koin.</p>
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* Recent Watch History */}
