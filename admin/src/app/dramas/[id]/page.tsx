@@ -6,7 +6,7 @@ import {
     ChevronLeft, Save, PlayCircle, Trash2, Loader2,
     Image as ImageIcon, Eye, Clock, Film, Globe, Languages,
     ToggleLeft, ToggleRight, ExternalLink, X, Plus, Camera, Link2, Lock,
-    SkipBack, SkipForward
+    SkipBack, SkipForward, Maximize2, Minimize2, List
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -57,7 +57,12 @@ export default function DramaDetailPage() {
     const [previewEpisode, setPreviewEpisode] = useState<{ id: string; episodeNumber: number; title?: string; videoUrl: string; subtitleUrl: string | null } | null>(null);
     const [autoPlayNext, setAutoPlayNext] = useState(true);
     const [playbackRate, setPlaybackRate] = useState(1);
+    const [isTheaterFullscreen, setIsTheaterFullscreen] = useState(false);
+    const [showFsEpisodes, setShowFsEpisodes] = useState(false);
+    const [showFsOverlay, setShowFsOverlay] = useState(true);
     const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+    const theaterContainerRef = useRef<HTMLDivElement | null>(null);
+    const fsIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Cover edit state
     const [coverFile, setCoverFile] = useState<File | null>(null);
@@ -178,19 +183,66 @@ export default function DramaDetailPage() {
     }, [playbackRate, previewEpisode?.id]);
 
     useEffect(() => {
-        if (!previewEpisode) return;
+        if (!previewEpisode) {
+            setIsTheaterFullscreen(false);
+            setShowFsEpisodes(false);
+            return;
+        }
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key === "Escape") {
-                setPreviewEpisode(null);
+                if (showFsEpisodes) {
+                    setShowFsEpisodes(false);
+                } else if (!document.fullscreenElement) {
+                    setPreviewEpisode(null);
+                }
             } else if ((e.key === "ArrowRight" || e.key.toLowerCase() === "n") && nextPlayableEpisode) {
                 playEpisode(nextPlayableEpisode);
             } else if ((e.key === "ArrowLeft" || e.key.toLowerCase() === "p") && prevPlayableEpisode) {
                 playEpisode(prevPlayableEpisode);
             }
         };
+        const onFsChange = () => {
+            const active = Boolean(document.fullscreenElement);
+            setIsTheaterFullscreen(active);
+            if (!active) setShowFsEpisodes(false);
+        };
         window.addEventListener("keydown", onKeyDown);
-        return () => window.removeEventListener("keydown", onKeyDown);
-    }, [previewEpisode, nextPlayableEpisode, prevPlayableEpisode]);
+        document.addEventListener("fullscreenchange", onFsChange);
+        return () => {
+            window.removeEventListener("keydown", onKeyDown);
+            document.removeEventListener("fullscreenchange", onFsChange);
+        };
+    }, [previewEpisode, nextPlayableEpisode, prevPlayableEpisode, showFsEpisodes]);
+
+    const bumpFsOverlay = () => {
+        setShowFsOverlay(true);
+        if (fsIdleTimerRef.current) clearTimeout(fsIdleTimerRef.current);
+        fsIdleTimerRef.current = setTimeout(() => {
+            setShowFsOverlay(false);
+        }, 3500);
+    };
+
+    const toggleTheaterFullscreen = async () => {
+        const el = theaterContainerRef.current;
+        if (!el) return;
+        try {
+            if (document.fullscreenElement) {
+                await document.exitFullscreen();
+                setIsTheaterFullscreen(false);
+            } else if (el.requestFullscreen) {
+                await el.requestFullscreen();
+                setIsTheaterFullscreen(true);
+                bumpFsOverlay();
+            } else {
+                // Fallback for iOS Safari / browsers without Element.requestFullscreen
+                setIsTheaterFullscreen((v) => !v);
+                bumpFsOverlay();
+            }
+        } catch {
+            setIsTheaterFullscreen((v) => !v);
+            bumpFsOverlay();
+        }
+    };
 
     // Helper to compress image client-side to max 1080x1620, quality 0.85 (JPEG)
     // Instantly drops an 8-15MB upscaled photo down to ~150-250KB for instant upload
@@ -1174,8 +1226,17 @@ export default function DramaDetailPage() {
                         className="bg-[#111114] border border-white/[0.1] rounded-2xl overflow-hidden shadow-2xl w-full max-w-4xl max-h-[94dvh] flex flex-col md:flex-row"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {/* Left / Top: Vertical 9:16 Video Theater */}
-                        <div className="relative bg-black flex items-center justify-center flex-1 min-h-[46vh] md:min-h-[75vh] max-h-[58dvh] md:max-h-[88dvh]">
+                        {/* Left / Top: Vertical 9:16 Video Theater (supports Fullscreen with floating Prev/Next/Episodes) */}
+                        <div
+                            ref={theaterContainerRef}
+                            onMouseMove={bumpFsOverlay}
+                            onTouchStart={bumpFsOverlay}
+                            className={`relative bg-black flex items-center justify-center flex-1 ${
+                                isTheaterFullscreen
+                                    ? "fixed inset-0 z-[9999] w-screen h-dvh max-h-none"
+                                    : "min-h-[46vh] md:min-h-[75vh] max-h-[58dvh] md:max-h-[88dvh]"
+                            }`}
+                        >
                             <style dangerouslySetInnerHTML={{__html:`
                                 video::cue {
                                     background: transparent !important;
@@ -1191,9 +1252,12 @@ export default function DramaDetailPage() {
                                 key={previewEpisode.id}
                                 src={previewEpisode.videoUrl}
                                 controls
+                                controlsList="nofullscreen"
                                 autoPlay
                                 playsInline
-                                className="h-full w-full max-h-[58dvh] md:max-h-[88dvh] object-contain outline-none"
+                                className={`h-full w-full object-contain outline-none ${
+                                    isTheaterFullscreen ? "max-h-dvh" : "max-h-[58dvh] md:max-h-[88dvh]"
+                                }`}
                                 crossOrigin="anonymous"
                                 onLoadedMetadata={(e) => {
                                     e.currentTarget.playbackRate = playbackRate;
@@ -1246,6 +1310,113 @@ export default function DramaDetailPage() {
                                     />
                                 )}
                             </video>
+
+                            {/* Subtle Top-Left Episode Pill (auto-fades when idle in fullscreen) */}
+                            <div
+                                className={`pointer-events-none absolute top-3 left-3 z-20 transition-opacity duration-300 ${
+                                    isTheaterFullscreen && !showFsOverlay && !showFsEpisodes ? "opacity-0" : "opacity-100"
+                                }`}
+                            >
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-bold text-amber-400">
+                                    Ep {previewEpisode.episodeNumber} / {sortedPlayableEpisodes.length}
+                                </span>
+                            </div>
+
+                            {/* Unobtrusive Floating Right-Edge Controls (Prev / Next / Episodes / Zoom) */}
+                            <div
+                                className={`absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-2 transition-opacity duration-300 ${
+                                    isTheaterFullscreen && !showFsOverlay && !showFsEpisodes ? "opacity-0 pointer-events-none" : "opacity-100"
+                                }`}
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => prevPlayableEpisode && playEpisode(prevPlayableEpisode)}
+                                    disabled={!prevPlayableEpisode}
+                                    title="Episode Sebelumnya"
+                                    className="h-10 w-10 rounded-full bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/15 flex items-center justify-center text-white disabled:opacity-30 cursor-pointer transition-all"
+                                >
+                                    <SkipBack size={16} />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => nextPlayableEpisode && playEpisode(nextPlayableEpisode)}
+                                    disabled={!nextPlayableEpisode}
+                                    title="Episode Berikutnya"
+                                    className="h-10 w-10 rounded-full bg-amber-500/90 hover:bg-amber-400 backdrop-blur-md border border-amber-300/40 flex items-center justify-center text-black disabled:opacity-30 cursor-pointer shadow-lg shadow-amber-500/25 transition-all"
+                                >
+                                    <SkipForward size={16} />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowFsEpisodes((v) => !v);
+                                        setShowFsOverlay(true);
+                                    }}
+                                    title="Pilih Episode"
+                                    className={`h-10 w-10 rounded-full backdrop-blur-md border flex items-center justify-center cursor-pointer transition-all ${
+                                        showFsEpisodes
+                                            ? "bg-amber-500 text-black border-amber-300"
+                                            : "bg-black/65 hover:bg-black/85 text-white border-white/15"
+                                    }`}
+                                >
+                                    <List size={16} />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={toggleTheaterFullscreen}
+                                    title={isTheaterFullscreen ? "Keluar Fullscreen" : "Fullscreen (Zoom)"}
+                                    className="h-10 w-10 rounded-full bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/15 flex items-center justify-center text-white cursor-pointer transition-all"
+                                >
+                                    {isTheaterFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                                </button>
+                            </div>
+
+                            {/* Translucent Episode Picker Drawer inside Fullscreen / Theater */}
+                            {showFsEpisodes && (
+                                <div
+                                    className="absolute right-16 top-1/2 -translate-y-1/2 z-30 w-64 max-h-[70dvh] rounded-2xl bg-[#111114]/92 backdrop-blur-xl border border-white/15 p-3.5 shadow-2xl flex flex-col"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-white/10">
+                                        <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
+                                            Pilih Episode ({sortedPlayableEpisodes.length})
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowFsEpisodes(false)}
+                                            className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                    <div className="grid grid-cols-4 gap-1.5 overflow-y-auto pr-1">
+                                        {sortedPlayableEpisodes.map((ep) => {
+                                            const isCurrent = ep.id === previewEpisode.id;
+                                            return (
+                                                <button
+                                                    key={ep.id}
+                                                    type="button"
+                                                    disabled={!ep.videoUrl}
+                                                    onClick={() => {
+                                                        if (ep.videoUrl) {
+                                                            playEpisode(ep);
+                                                            setShowFsEpisodes(false);
+                                                        }
+                                                    }}
+                                                    className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-30 ${
+                                                        isCurrent
+                                                            ? "bg-amber-500 text-black"
+                                                            : "bg-white/[0.06] hover:bg-white/[0.14] text-zinc-200"
+                                                    }`}
+                                                >
+                                                    {ep.episodeNumber}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* Right / Bottom: Controls & Episode Picker */}

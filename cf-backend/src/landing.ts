@@ -403,7 +403,58 @@ const SHARED_STYLES = `
     border: 1px solid rgba(255,255,255,0.12);
     box-shadow: 0 28px 80px rgba(0,0,0,0.85);
   }
+  .theater.is-fs, .theater:fullscreen {
+    position: fixed; inset: 0; z-index: 9999; width: 100vw; height: 100dvh;
+    max-width: none; max-height: none; border-radius: 0; border: none;
+  }
   .theater video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+
+  /* Floating Unobtrusive Right-Edge Controls inside Theater / Fullscreen */
+  .fs-ep-pill {
+    position: absolute; top: 12px; left: 12px; z-index: 15; pointer-events: none;
+    background: rgba(9,9,11,0.68); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.14); color: var(--gold-light);
+    font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px;
+    transition: opacity .25s ease;
+  }
+  .fs-rail {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    z-index: 16; display: flex; flex-direction: column; gap: 8px;
+    transition: opacity .25s ease;
+  }
+  .theater.fs-idle .fs-ep-pill, .theater.fs-idle .fs-rail { opacity: 0; pointer-events: none; }
+  .fs-btn {
+    width: 40px; height: 40px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(9,9,11,0.68); backdrop-filter: blur(10px);
+    color: #fff; font-size: 15px; font-weight: 800; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .15s ease, background .15s ease;
+  }
+  .fs-btn:hover { background: rgba(9,9,11,0.9); transform: scale(1.06); }
+  .fs-btn:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+  .fs-btn.primary {
+    background: var(--btn-grad); color: var(--btn-text); border-color: transparent;
+    box-shadow: 0 6px 18px var(--btn-shadow);
+  }
+  .fs-drawer {
+    position: absolute; right: 58px; top: 50%; transform: translateY(-50%);
+    z-index: 18; width: 240px; max-height: 68%;
+    background: rgba(17,17,21,0.92); backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 16px;
+    padding: 12px; display: none; flex-direction: column;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+  }
+  .fs-drawer.open { display: flex; }
+  .fs-drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    font-size: 11px; font-weight: 800; color: var(--gold-light); text-transform: uppercase;
+  }
+  .fs-drawer-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    overflow-y: auto; padding-right: 2px;
+  }
+  .fs-drawer-grid .ep-btn { padding: 7px 2px; font-size: 12px; }
 
   /* App-Gate Lock Overlay */
   .lock-overlay {
@@ -934,15 +985,34 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
 
   <main class="watch-wrap">
     <div class="container watch-grid">
-      <!-- Left: 9:16 Vertical Cinema Player + Ep 11 App-Gate Lock Overlay -->
-      <div class="theater">
+      <!-- Left: 9:16 Vertical Cinema Player + Floating Fullscreen Controls + Ep 11 App-Gate Lock Overlay -->
+      <div id="theaterBox" class="theater" onmousemove="bumpFsControls()" ontouchstart="bumpFsControls()">
         ${
             firstEp
-                ? `<video id="webPlayer" src="${escapeHtml(firstEp.videoUrl)}" poster="${safeCover}" controls autoplay playsinline></video>`
+                ? `<video id="webPlayer" src="${escapeHtml(firstEp.videoUrl)}" poster="${safeCover}" controls controlsList="nofullscreen" autoplay playsinline></video>`
                 : safeCover
                 ? `<img src="${safeCover}" alt="${safeTitle}" style="width:100%;height:100%;object-fit:cover;" referrerpolicy="no-referrer" />`
                 : ''
         }
+
+        <div id="fsEpPill" class="fs-ep-pill">Ep ${firstEp?.episodeNumber || 1} / ${totalEps}</div>
+
+        <div class="fs-rail">
+          <button type="button" id="fsPrevBtn" class="fs-btn" onclick="goPrev()" title="Episode Sebelumnya">⏮</button>
+          <button type="button" id="fsNextBtn" class="fs-btn primary" onclick="goNext()" title="Episode Berikutnya">⏭</button>
+          <button type="button" id="fsListBtn" class="fs-btn" onclick="toggleFsDrawer()" title="Pilih Episode">☰</button>
+          <button type="button" id="fsZoomBtn" class="fs-btn" onclick="toggleWebFullscreen()" title="Fullscreen (Zoom)">⛶</button>
+        </div>
+
+        <div id="fsDrawer" class="fs-drawer">
+          <div class="fs-drawer-head">
+            <span>Episode (${totalEps})</span>
+            <button type="button" onclick="toggleFsDrawer(false)" style="background:none;border:none;color:#a1a1aa;cursor:pointer;font-size:15px;">×</button>
+          </div>
+          <div id="fsDrawerGrid" class="fs-drawer-grid">
+            ${epButtonsHtml}
+          </div>
+        </div>
 
         <div id="lockOverlay" class="lock-overlay">
           <div class="lock-icon">👑</div>
@@ -1034,8 +1104,10 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
     function updateUiState() {
       var pill = document.getElementById('nowPlayingPill');
       if (pill) pill.textContent = '▶ Sedang Memutar: Episode ' + currentEp + ' / ' + TOTAL_EPS;
+      var fsPill = document.getElementById('fsEpPill');
+      if (fsPill) fsPill.textContent = 'Ep ' + currentEp + ' / ' + TOTAL_EPS;
 
-      var btns = document.querySelectorAll('#epGrid .ep-btn');
+      var btns = document.querySelectorAll('#epGrid .ep-btn, #fsDrawerGrid .ep-btn');
       for (var i = 0; i < btns.length; i++) {
         var epVal = parseInt(btns[i].getAttribute('data-ep'), 10);
         if (epVal === currentEp && epVal <= FREE_LIMIT) {
@@ -1047,7 +1119,75 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
 
       var prevBtn = document.getElementById('btnPrev');
       if (prevBtn) prevBtn.disabled = currentEp <= 1;
+      var fsPrevBtn = document.getElementById('fsPrevBtn');
+      if (fsPrevBtn) fsPrevBtn.disabled = currentEp <= 1;
     }
+
+    var fsIdleTimer = null;
+    function bumpFsControls() {
+      var box = document.getElementById('theaterBox');
+      if (!box) return;
+      box.classList.remove('fs-idle');
+      if (fsIdleTimer) clearTimeout(fsIdleTimer);
+      fsIdleTimer = setTimeout(function() {
+        var drawer = document.getElementById('fsDrawer');
+        var isDrawerOpen = drawer && drawer.classList.contains('open');
+        var isFs = box.classList.contains('is-fs') || Boolean(document.fullscreenElement);
+        if (isFs && !isDrawerOpen) box.classList.add('fs-idle');
+      }, 3500);
+    }
+
+    function toggleFsDrawer(forceState) {
+      var drawer = document.getElementById('fsDrawer');
+      if (!drawer) return;
+      var nextOpen = typeof forceState === 'boolean' ? forceState : !drawer.classList.contains('open');
+      if (nextOpen) {
+        drawer.classList.add('open');
+        bumpFsControls();
+      } else {
+        drawer.classList.remove('open');
+      }
+    }
+
+    function toggleWebFullscreen() {
+      var box = document.getElementById('theaterBox');
+      var zoomBtn = document.getElementById('fsZoomBtn');
+      if (!box) return;
+      var isNativeFs = Boolean(document.fullscreenElement);
+      var isCssFs = box.classList.contains('is-fs');
+
+      if (isNativeFs && document.exitFullscreen) {
+        document.exitFullscreen().catch(function(){});
+      } else if (isCssFs) {
+        box.classList.remove('is-fs', 'fs-idle');
+        if (zoomBtn) zoomBtn.textContent = '⛶';
+        toggleFsDrawer(false);
+      } else if (box.requestFullscreen) {
+        box.requestFullscreen().then(function() {
+          if (zoomBtn) zoomBtn.textContent = '✕';
+          bumpFsControls();
+        }).catch(function() {
+          box.classList.add('is-fs');
+          if (zoomBtn) zoomBtn.textContent = '✕';
+          bumpFsControls();
+        });
+      } else {
+        box.classList.add('is-fs');
+        if (zoomBtn) zoomBtn.textContent = '✕';
+        bumpFsControls();
+      }
+    }
+
+    document.addEventListener('fullscreenchange', function() {
+      var box = document.getElementById('theaterBox');
+      var zoomBtn = document.getElementById('fsZoomBtn');
+      var active = Boolean(document.fullscreenElement);
+      if (zoomBtn) zoomBtn.textContent = active ? '✕' : '⛶';
+      if (!active && box) {
+        box.classList.remove('fs-idle');
+        toggleFsDrawer(false);
+      }
+    });
 
     function findFreeEpisode(epNum) {
       for (var i = 0; i < FREE_EPS.length; i++) {
@@ -1057,6 +1197,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
     }
 
     function selectEpisode(epNum) {
+      toggleFsDrawer(false);
       if (epNum > FREE_LIMIT) {
         showLockGate(epNum);
         return;
@@ -1071,6 +1212,7 @@ export function renderDramaSharePageHtml(drama: LandingDrama, freeEpisodes: WebE
     }
 
     function showLockGate(epNum) {
+      toggleFsDrawer(false);
       if (player) player.pause();
       var heading = document.getElementById('lockHeading');
       var sub = document.getElementById('lockSub');
